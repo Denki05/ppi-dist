@@ -318,6 +318,10 @@ body{ background:#1f242a; font-family: "Segoe UI", Roboto, sans-serif; }
                 <i class="fa fa-stethoscope me-1"></i> Cek Selisih
             </button>
 
+            <button type="button" class="btn btn-success btn-sm" id="btnExportValuation" title="Harga jual x stock x kurs 18.500">
+                <i class="fa fa-file-excel me-1"></i> Stock Valuation
+            </button>
+
             </div>
 
             <div class="d-flex align-items-center flex-wrap gap-2 action-toolbar">
@@ -1144,6 +1148,18 @@ function loadRebuildProducts(warehouseId) {
         });
         return html + '</tbody></table></div>';
     }
+
+    $('#btnExportValuation').on('click', function () {
+        let wid = $('#warehouse').val();
+        if (!wid) { alert('Pilih gudang di filter dulu!'); return; }
+        let $btn = $(this);
+        let original = $btn.html();
+        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin me-1"></i> Menyiapkan...');
+        window.location.href = "{{ route('superuser.gudang.stock.exportValuation') }}?warehouse_id=" + encodeURIComponent(wid);
+        setTimeout(function () {
+            $btn.prop('disabled', false).html(original);
+        }, 4000);
+    });
 
     $('#btnReconcileCheck').on('click', function () {
         let wid = $('#warehouse').val();

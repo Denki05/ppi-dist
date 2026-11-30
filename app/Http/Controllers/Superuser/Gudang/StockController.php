@@ -22,6 +22,7 @@ use App\Entities\Penjualan\SalesOrder;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\Gudang\StockTransactionExport;
 use App\Exports\Gudang\StockExport;
+use App\Exports\Gudang\StockValuationExport;
 use App\Exports\Gudang\StockImportTemplate;
 use App\Exports\Gudang\StockOutImportTemplate;
 use App\Imports\Gudang\StockImport;
@@ -482,6 +483,30 @@ class StockController extends Controller
     {
         $filename = 'Stock-Quantity-' . date('d-m-Y_H-i-s') . '.xlsx';
         return Excel::download(new StockExport, $filename);
+    }
+
+    public function exportValuation(Request $request)
+    {
+        if (Auth::user()->is_superuser == 0) {
+            if (empty($this->access) || empty($this->access->user) || $this->access->can_read == 0) {
+                return redirect()->route('superuser.index')->with('error', 'Anda tidak punya akses untuk membuka menu terkait');
+            }
+        }
+
+        $warehouseId = $request->warehouse_id;
+        if (!$warehouseId) {
+            return redirect()->route('superuser.gudang.stock.index')->with('error', 'Pilih gudang dulu');
+        }
+
+        $warehouse = Warehouse::find($warehouseId);
+        if (!$warehouse) {
+            return redirect()->route('superuser.gudang.stock.index')->with('error', 'Gudang tidak ditemukan');
+        }
+
+        $rate = 18500;
+        $filename = 'Stock-Valuation-' . preg_replace('/[^A-Za-z0-9]+/', '-', $warehouse->name) . '-' . date('d-m-Y') . '.xlsx';
+
+        return Excel::download(new StockValuationExport($warehouse->id, $warehouse->name, $rate), $filename);
     }
 
     public function import_template()
