@@ -42,24 +42,33 @@
 <div id="alert-block"></div>
 
 @if(session()->has('collect_success') || session()->has('collect_error'))
+@php
+  $import_success = (array) session()->get('collect_success', []);
+  $import_error   = (array) session()->get('collect_error', []);
+  $import_source  = session()->get('import_source', 'Import Employee');
+@endphp
 <div class="container">
   <div class="row">
+    @if(count($import_success))
     <div class="col pl-0">
       <div class="alert alert-success alert-dismissable" role="alert" style="max-height: 300px; overflow-y: auto;">
-        <h3 class="alert-heading font-size-h4 font-w400">Successful Import</h3>
-        @foreach (session()->get('collect_success') as $msg)
+        <h3 class="alert-heading font-size-h4 font-w400">{{ $import_source }} &mdash; Successful Import ({{ count($import_success) }})</h3>
+        @foreach ($import_success as $msg)
         <p class="mb-0">{{ $msg }}</p>
         @endforeach
       </div>
     </div>
+    @endif
+    @if(count($import_error))
     <div class="col pr-0">
       <div class="alert alert-danger alert-dismissable" role="alert" style="max-height: 300px; overflow-y: auto;">
-        <h3 class="alert-heading font-size-h4 font-w400">Failed Import</h3>
-        @foreach (session()->get('collect_error') as $msg)
+        <h3 class="alert-heading font-size-h4 font-w400">{{ $import_source }} &mdash; Failed Import ({{ count($import_error) }})</h3>
+        @foreach ($import_error as $msg)
         <p class="mb-0">{{ $msg }}</p>
         @endforeach
       </div>
     </div>
+    @endif
   </div>
 </div>
 @endif
@@ -148,65 +157,137 @@
   </div>
 </div>
 
+{{-- Override lokal: modal ini harus benar-benar di tengah layar.
+     codebase.custom.css memaksa .modal-dialog min-height ~100vh sehingga isi modal
+     terdorong ke bawah. Aturan di bawah hanya berlaku untuk #exampleModal. --}}
+<style>
+  #exampleModal .modal-dialog.modal-dialog-centered {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-height: auto !important;
+    height: auto !important;
+    max-height: calc(100vh - 40px) !important;
+    margin: 20px auto !important;
+    overflow: visible !important;
+  }
+  #exampleModal .modal-dialog.modal-dialog-centered::before {
+    display: none !important;
+    content: none !important;
+    height: 0 !important;
+  }
+  #exampleModal .modal-content {
+    height: auto !important;
+    max-height: calc(100vh - 40px) !important;
+    overflow-y: auto !important;
+  }
+</style>
+
 <div class="modal fade" id="exampleModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg" role="document">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="exampleModalLabel">Import Employee</h5>
-        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+  <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+    <div class="modal-content border-0 shadow-lg" style="border-radius: 14px; overflow: hidden;">
+
+      <div class="modal-header border-0 px-25 py-20" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);">
+        <div>
+          <h5 class="modal-title text-white mb-0" id="exampleModalLabel" style="font-weight: 600; letter-spacing: .2px;">
+            <i class="fa fa-file-import mr-10"></i> Import Employee
+          </h5>
+          <small class="text-white" style="opacity: .75;">Perbarui SM/AM, ASM, PIC/OFFICER &amp; Account Representative per member</small>
+        </div>
+        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close" style="opacity: .85; text-shadow: none;">
           <span aria-hidden="true">&times;</span>
         </button>
       </div>
-      <div class="modal-body">
+
+      <div class="modal-body px-25 py-20" style="background: #f7f9fc;">
+
         @if(isset($import_custom_message))
-        <div class="alert alert-info mb-20">
+        <div class="alert alert-info border-0 mb-20" style="border-radius: 10px;">
           <b>Note :</b><br>
           {!! $import_custom_message !!}
         </div>
         @endif
 
-        <div class="mb-25">
-          <span class="badge badge-primary mr-5">1</span>
-          <b>Download template</b>
-          <p class="text-muted mb-10">
-            Semua member aktif sudah terisi otomatis: <b>id, kategori, zona, customer, kota, provinsi, is_default_member</b>.
-            Jangan ubah atau hapus baris header dan kolom tersebut.
-          </p>
-          <a href="{{ route('superuser.master.customer_other_address.import_template2') }}" class="btn btn-sm btn-noborder btn-info">
-            <i class="fa fa-download mr-5"></i> Download Template
-          </a>
-        </div>
-
-        <div class="mb-25">
-          <span class="badge badge-primary mr-5">2</span>
-          <b>Isi kolom yang ingin diubah</b>
-          <p class="text-muted mb-5">
-            Hanya isi kolom <b>sm/am, asm, pic, officer</b> pada baris yang ingin diperbarui.
-            Kolom yang dibiarkan kosong tidak akan mengubah data lama.
-          </p>
-          <p class="text-muted mb-0">
-            <b>is_default_member</b>: 1 = YES, 0 = NO. Sudah terisi nilai saat ini; ubah hanya bila perlu.
-            Jika 1, sm/am, asm, dan pic ikut diperbarui di master customer.
-          </p>
-        </div>
-
-        <div>
-          <span class="badge badge-primary mr-5">3</span>
-          <b>Upload &amp; import</b>
-          <p class="text-muted mb-10">Simpan file dalam format Excel (.xlsx), lalu unggah di sini.</p>
-          <form action="{{ route('superuser.master.customer_other_address.import2') }}" method="POST" enctype="multipart/form-data" id="form-import-employee">
-            @csrf
-
-            <div class="custom-file mb-10">
-              <input type="file" class="custom-file-input" id="import_employee_file" name="import_file" accept=".xls,.xlsx" data-toggle="custom-file-input" required>
-              <label class="custom-file-label" for="import_employee_file">Choose file</label>
+        <div class="card border-0 shadow-sm mb-15" style="border-radius: 10px;">
+          <div class="card-body p-20">
+            <div class="d-flex align-items-start">
+              <span class="badge badge-primary mr-15" style="border-radius: 50%; width: 26px; height: 26px; line-height: 18px; font-size: 13px;">1</span>
+              <div class="flex-grow-1">
+                <b class="d-block mb-5">Download template</b>
+                <p class="text-muted mb-10 font-size-sm">
+                  Semua member aktif sudah terisi otomatis: <b>id, kategori, zona, customer, kota, provinsi, is_default_member</b>.
+                  Jangan ubah atau hapus baris header dan kolom tersebut.
+                </p>
+                <a href="{{ route('superuser.master.customer_other_address.import_template2') }}" class="btn btn-sm btn-info" style="border-radius: 8px;">
+                  <i class="fa fa-download mr-5"></i> Download Template
+                </a>
+              </div>
             </div>
-
-            <button type="submit" id="btn-import-employee" class="btn w-100 btn-alt-success" disabled>
-              <i class="fa fa-upload mr-5"></i> Import
-            </button>
-          </form>
+          </div>
         </div>
+
+        <div class="card border-0 shadow-sm mb-15" style="border-radius: 10px;">
+          <div class="card-body p-20">
+            <div class="d-flex align-items-start">
+              <span class="badge badge-primary mr-15" style="border-radius: 50%; width: 26px; height: 26px; line-height: 18px; font-size: 13px;">2</span>
+              <div class="flex-grow-1">
+                <b class="d-block mb-5">Isi kolom yang ingin diubah</b>
+                <p class="text-muted mb-5 font-size-sm">
+                  Hanya isi kolom <b>sm/am, asm, pic, officer, account_representative, account_representative_2, account_representative_3</b>
+                  pada baris yang ingin diperbarui. Kolom yang dibiarkan kosong tidak akan mengubah data lama.
+                </p>
+                <p class="text-muted mb-0 font-size-sm">
+                  <b>is_default_member</b>: 1 = YES, 0 = NO. Sudah terisi nilai saat ini; ubah hanya bila perlu.
+                  Jika 1, sm/am, asm, dan pic ikut diperbarui di master customer.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card border-0 shadow-sm" style="border-radius: 10px;">
+          <div class="card-body p-20">
+            <div class="d-flex align-items-start">
+              <span class="badge badge-primary mr-15" style="border-radius: 50%; width: 26px; height: 26px; line-height: 18px; font-size: 13px;">3</span>
+              <div class="flex-grow-1">
+                <b class="d-block mb-5">Upload &amp; periksa</b>
+                <p class="text-muted mb-10 font-size-sm">
+                  Simpan file dalam format Excel (.xlsx). Sebaiknya <b>Cross Check</b> dulu untuk melihat perubahan sebelum data disimpan.
+                </p>
+
+                <div class="custom-file mb-15">
+                  <input type="file" class="custom-file-input" id="import_employee_file" name="import_file" accept=".xls,.xlsx" data-toggle="custom-file-input" required>
+                  <label class="custom-file-label" for="import_employee_file" style="border-radius: 8px;">Choose file</label>
+                </div>
+
+                <div class="row gutters-10">
+                  <div class="col-12 col-sm-6 mb-10 mb-sm-0">
+                    <button type="button" id="btn-preview-employee" class="btn btn-block btn-outline-info" style="border-radius: 8px;" disabled>
+                      <i class="fa fa-search mr-5"></i> Cross Check Dulu
+                    </button>
+                  </div>
+                  <div class="col-12 col-sm-6">
+                    <button type="button" id="btn-import-employee" class="btn btn-block btn-success" style="border-radius: 8px;" disabled>
+                      <i class="fa fa-upload mr-5"></i> Import Sekarang
+                    </button>
+                  </div>
+                </div>
+
+                <p class="text-muted font-size-xs mt-10 mb-0">
+                  <i class="fa fa-info-circle mr-5"></i>
+                  <b>Cross Check</b> hanya menampilkan perbandingan data lama vs baru, tidak mengubah apa pun.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <form action="{{ route('superuser.master.customer_other_address.import2') }}" method="POST" enctype="multipart/form-data" id="form-import-employee" class="d-none">
+          @csrf
+        </form>
+        <form action="{{ route('superuser.master.customer_other_address.import2_preview') }}" method="POST" enctype="multipart/form-data" id="form-preview-employee" class="d-none">
+          @csrf
+        </form>
       </div>
     </div>
   </div>
@@ -220,8 +301,10 @@
 @section('modal')
 
 @include('superuser.component.modal-manage', [
-  'import_template_url' => route('superuser.master.customer_other_address.import_template'),
-  'import_url' => route('superuser.master.customer_other_address.import'),
+  'import_input_suffix' => 'customer',
+  'import_template_url' => route('superuser.master.customer_other_address.import_template2'),
+  'import_url' => route('superuser.master.customer_other_address.import2'),
+  'import_custom_message' => 'Untuk mengisi <b>SM/AM, ASM, PIC/OFFICER, dan Account Representative</b> per member, gunakan tombol <b>Import Employee</b> di halaman ini. Import di sini hanya memperbarui kolom <b>zone</b> member.',
 ])
 
 @endsection
@@ -235,17 +318,82 @@
   $(document).ready(function () {
     $('.js-select2').select2({});
 
-    // Import Employee: aktifkan tombol import setelah file dipilih.
+    // Import Employee: aktifkan tombol setelah file dipilih.
     $('#import_employee_file').on('change', function () {
       var file = this.files && this.files[0];
       $('#btn-import-employee').prop('disabled', !file);
+      $('#btn-preview-employee').prop('disabled', !file);
       $(this).next('.custom-file-label').text(file ? file.name : 'Choose file');
     });
 
-    $('#form-import-employee').on('submit', function () {
-      $('#btn-import-employee')
-        .prop('disabled', true)
-        .html('<i class="fa fa-spinner fa-spin mr-5"></i> Mengimpor...');
+    // Cross Check: kirim file via FormData ke endpoint preview, lalu tampilkan hasilnya.
+    $('#btn-preview-employee').on('click', function () {
+      var input = document.getElementById('import_employee_file');
+      if (!input.files || !input.files.length) {
+        return;
+      }
+
+      var $btn = $(this);
+      var originalHtml = $btn.html();
+      $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin mr-5"></i> Memeriksa...');
+
+      var fd = new FormData();
+      fd.append('_token', '{{ csrf_token() }}');
+      fd.append('import_file', input.files[0]);
+
+      fetch('{{ route('superuser.master.customer_other_address.import2_preview') }}', {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      })
+      .then(function (res) {
+        if (!res.ok) {
+          throw new Error('HTTP ' + res.status);
+        }
+        return res.text();
+      })
+      .then(function (html) {
+        // Tulis hasil ke tab baru. Kalau popup diblokir, tampilkan di halaman ini.
+        var win = null;
+        try { win = window.open('about:blank', '_blank'); } catch (e) { win = null; }
+
+        if (win && win.document) {
+          win.document.open();
+          win.document.write(html);
+          win.document.close();
+          win.focus();
+        } else {
+          document.open();
+          document.write(html);
+          document.close();
+        }
+      })
+      .catch(function (err) {
+        if (window.Swal) {
+          Swal.fire('Gagal', 'Cross check gagal: ' + err.message, 'error');
+        } else {
+          alert('Cross check gagal: ' + err.message);
+        }
+      })
+      .then(function () {
+        $btn.prop('disabled', false).html(originalHtml);
+      });
+    });
+
+    // Import: submit form tersembunyi dengan file yang sama.
+    $('#btn-import-employee').on('click', function () {
+      var input = document.getElementById('import_employee_file');
+      if (!input.files || !input.files.length) {
+        return;
+      }
+
+      var $btn = $(this);
+      $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin mr-5"></i> Mengimpor...');
+
+      var form = document.getElementById('form-import-employee');
+      form.appendChild(input);
+      form.submit();
     });
 
     let datatableUrl = '{{ route('superuser.master.customer.json') }}';

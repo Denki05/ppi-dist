@@ -263,6 +263,7 @@ Route::group([
         Route::get('/export', 'CustomerOtherAddressController@export')->name('export');
         Route::get('/import_template2', 'CustomerOtherAddressController@import_template2')->name('import_template2');
         Route::post('/import2', 'CustomerOtherAddressController@import2')->name('import2');
+        Route::post('/import2/preview', 'CustomerOtherAddressController@import2_preview')->name('import2_preview');
     });
     Route::resource('customer_other_address', 'CustomerOtherAddressController');
 
