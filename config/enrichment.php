@@ -17,7 +17,7 @@
 
 return [
 
-    'default_driver' => env('ENRICHMENT_DRIVER', 'gemini'),
+    'default_driver' => env('ENRICHMENT_DRIVER', 'groq'),
 
     'drivers' => [
         'gemini' => [
@@ -76,7 +76,7 @@ ATURAN:
    harus ditulis sendiri dalam bahasa Indonesia, maksimal 2 kalimat, netral.
 8. derived_tags adalah inferensi dari notes dan accord, bukan fakta sumber.
    Selalu set is_inferred = true.
-9. release_year harus berupa angka 4 digit antara 1900 dan 2026, atau null.
+9. release_year harus berupa angka 4 digit antara 1900 dan tahun ini, atau null.
 10. sources hanya berisi URL yang benar-benar kamu buka dan pakai.
 11. Jika "referensi_notes_internal" diberikan, itu hanya petunjuk dan BISA
     SALAH. Cari notes secara mandiri dulu, baru bandingkan. Isi
@@ -132,8 +132,8 @@ EOT
 
     'no_search_note' => <<<'EOT'
 CATATAN SESI INI: kamu tidak punya akses pencarian web. Jangan mengarang URL
-atau mengaku membuka halaman yang tidak pernah kamu buka. Jika tidak ada URL
-yang benar-benar kamu ketahui, kembalikan verification.sources = [] dan set
+atau mengaku membuka halaman yang tidak pernah kamu buka. Selalu kembalikan
+verification.sources = [], set verification.needs_review = true, dan set
 verification.confidence maksimal "medium".
 EOT
 

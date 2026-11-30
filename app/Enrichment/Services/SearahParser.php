@@ -5,7 +5,7 @@ namespace App\Enrichment\Services;
 class SearahParser
 {
     const CONCENTRATION_PATTERNS = [
-        'extrait de parfum' => 'Extrait de Parfum',
+        'extrait de parfum' => 'Extrait',
         'eau de parfum' => 'EDP',
         'edp' => 'EDP',
         'eau de toilette' => 'EDT',

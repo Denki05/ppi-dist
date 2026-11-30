@@ -40,6 +40,27 @@ class ResultValidator
             $errors[] = 'match.status harus salah satu dari: ' . implode(', ', self::MATCH_STATUS);
         }
 
+        if ($status === 'found') {
+            foreach (['match.matched_name', 'match.matched_brand'] as $path) {
+                $value = self::get($data, $path);
+                if (!is_string($value) || trim($value) === '') {
+                    $errors[] = $path . ' wajib diisi jika match.status = found';
+                }
+            }
+            $noteCount = 0;
+            foreach (['top', 'middle', 'base'] as $position) {
+                $notes = self::get($data, 'notes.' . $position);
+                if (is_array($notes)) {
+                    $noteCount += count(array_filter($notes, function ($note) {
+                        return is_string($note) && trim($note) !== '';
+                    }));
+                }
+            }
+            if ($noteCount === 0) {
+                $errors[] = 'notes kosong: match.status = found harus memiliki minimal satu notes, atau gunakan ambiguous';
+            }
+        }
+
         if ($status === 'not_found') {
             // match_note dikecualikan: penjelasan kenapa tidak ditemukan justru berguna untuk reviewer
             foreach (['match.matched_name', 'match.matched_brand', 'match.concentration', 'release_year', 'perfumers', 'gender_target', 'main_accords', 'notes.top', 'notes.middle', 'notes.base', 'scent_family', 'description_id'] as $path) {
@@ -65,8 +86,9 @@ class ResultValidator
         }
 
         $year = self::get($data, 'release_year');
-        if ($year !== null && (!is_int($year) || $year < 1900 || $year > 2026)) {
-            $errors[] = 'release_year harus integer 1900-2026 atau null';
+        $currentYear = (int) date('Y');
+        if ($year !== null && (!is_int($year) || $year < 1900 || $year > $currentYear)) {
+            $errors[] = 'release_year harus integer 1900-' . $currentYear . ' atau null';
         }
 
         foreach (['mood' => self::MOOD, 'season' => self::SEASON, 'time_of_day' => self::TIME_OF_DAY] as $field => $allowed) {
@@ -98,8 +120,8 @@ class ResultValidator
             $sources = [];
         } else {
             foreach ($sources as $index => $source) {
-                if (!is_array($source) || !isset($source['url']) || !is_string($source['url']) || filter_var($source['url'], FILTER_VALIDATE_URL) === false) {
-                    $errors[] = 'verification.sources[' . $index . '] harus berisi title dan url valid';
+                if (!is_array($source) || !isset($source['url']) || !is_string($source['url']) || filter_var($source['url'], FILTER_VALIDATE_URL) === false || !in_array(strtolower((string) parse_url($source['url'], PHP_URL_SCHEME)), ['http', 'https'], true)) {
+                    $errors[] = 'verification.sources[' . $index . '] harus berisi URL HTTP atau HTTPS yang valid';
                 }
             }
         }
@@ -124,11 +146,20 @@ class ResultValidator
         if ($confidence !== 'high') {
             $reasons[] = 'confidence = ' . $confidence;
         }
-        if (in_array($crossStatus, [FuzzyMatcher::STATUS_PARTIAL, FuzzyMatcher::STATUS_MISMATCH], true)) {
+        if (in_array($crossStatus, [FuzzyMatcher::STATUS_PARTIAL, FuzzyMatcher::STATUS_MISMATCH, FuzzyMatcher::STATUS_NO_REFERENCE], true)) {
             $reasons[] = 'cross-check notes internal: ' . $crossStatus;
         }
-        if (count($sources) < 2) {
-            $reasons[] = 'Sumber lemah (kurang dari 2)';
+        $sourceUrls = [];
+        foreach ($sources as $source) {
+            if (is_array($source) && isset($source['url']) && is_string($source['url']) && filter_var($source['url'], FILTER_VALIDATE_URL)) {
+                $sourceUrls[] = rtrim(mb_strtolower($source['url']), '/');
+            }
+        }
+        if (count(array_unique($sourceUrls)) < 2) {
+            $reasons[] = 'Sumber lemah (kurang dari 2 URL berbeda)';
+        }
+        if (self::get($data, 'verification.needs_review') === true) {
+            $reasons[] = 'Hasil provider memerlukan review';
         }
 
         // Cek deterministik terhadap searah

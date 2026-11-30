@@ -18,9 +18,16 @@ class DriverManager
         }
 
         $settings = setting('enrichment.credentials.' . $name, []);
-        $apiKey = (is_array($settings) && isset($settings['api_key']) && $settings['api_key'] !== '')
-            ? $settings['api_key']
-            : env($config['env_key']);
+        $encryptedKey = is_array($settings) && isset($settings['encrypted_api_key']) ? $settings['encrypted_api_key'] : null;
+        if ($encryptedKey) {
+            try {
+                $apiKey = \Illuminate\Support\Facades\Crypt::decryptString($encryptedKey);
+            } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+                throw new \InvalidArgumentException('API key ' . $name . ' tidak dapat dibaca. Periksa kunci aplikasi dan pengaturan provider.');
+            }
+        } else {
+            $apiKey = (is_array($settings) && !empty($settings['api_key'])) ? $settings['api_key'] : env($config['env_key']);
+        }
 
         $config['api_key'] = $apiKey;
         $config['auth_header'] = 'Authorization: Bearer ' . $apiKey;

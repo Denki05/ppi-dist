@@ -132,6 +132,13 @@
           <i class="fas fa-flask mr-2"></i> Jalankan uji
         </button>
       </form>
+      <div id="sample-result" class="d-none mt-15">
+        <p id="sample-meta" class="enrich-note"></p>
+        <label class="small">Respons asli provider</label>
+        <pre id="sample-raw" class="p-10 border" style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
+        <label class="small">Hasil setelah cross-check dan validasi</label>
+        <pre id="sample-data" class="p-10 border" style="white-space: pre-wrap; overflow-wrap: anywhere;"></pre>
+      </div>
     </div>
   </div>
 </div>
@@ -274,6 +281,8 @@
   $('#form-sample').on('submit', function (e) {
     e.preventDefault();
     var btn = $('#btn-sample');
+    $('#sample-result').addClass('d-none');
+    $('#sample-raw, #sample-data, #sample-meta').text('');
     btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-2"></i> Memproses...');
     $.ajax({
       url: '{{ route('superuser.enrichment.sample_run') }}',
@@ -282,6 +291,12 @@
       dataType: 'JSON'
     }).done(function (response) {
       renderBlock(response.data.notification);
+      if (response.data.data) {
+        $('#sample-meta').text('Driver: ' + response.data.driver + ' | Model: ' + response.data.model + ' | Pencarian web: ' + (response.data.use_search ? 'diminta' : 'tidak tersedia'));
+        $('#sample-raw').text(response.data.raw_response || '-');
+        $('#sample-data').text(JSON.stringify(response.data.data, null, 2));
+        $('#sample-result').removeClass('d-none');
+      }
     }).fail(function (xhr) {
       if (xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.notification) {
         renderBlock(xhr.responseJSON.data.notification);

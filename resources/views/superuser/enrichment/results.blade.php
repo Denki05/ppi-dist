@@ -4,7 +4,7 @@
 <div class="enrich-wrap">
   <div class="enrich-head">
     <h5>Hasil &amp; Verifikasi</h5>
-    <small>Periksa hasil enrichment, buka detail, lalu verifikasi atau tolak.</small>
+    <small>Periksa versi kandidat dan sumber sebelum menyetujui. Referensi aktif tidak berubah saat kandidat dibuat atau ditolak.</small>
   </div>
 
   @include('superuser.enrichment._tabs', ['activeTab' => 'hasil'])
@@ -56,6 +56,10 @@
               <div class="enrich-name">{{ $reference->brand }}</div>
               <div class="enrich-sub">{{ $reference->searah }}</div>
             </td>
+            @php
+              $latestCandidate = $reference->candidates->first();
+              $candidateMatch = $latestCandidate ? ($latestCandidate->payload['match']['status'] ?? null) : null;
+            @endphp
             <td class="col-mid">
               @if ($reference->match_status === 'found')
                 <span class="badge-soft green">found</span>
@@ -65,6 +69,9 @@
                 <span class="badge-soft gray">not_found</span>
               @else
                 <span class="badge-soft red">?</span>
+              @endif
+              @if ($latestCandidate)
+                <div class="small text-muted">kandidat: {{ $candidateMatch ?: '-' }}</div>
               @endif
             </td>
             <td class="col-mid">{{ $reference->release_year ?: '-' }}</td>
@@ -78,12 +85,12 @@
               @else
                 <span class="badge-soft amber">pending</span>
               @endif
-              @if ($reference->needs_review)
-                <span class="badge-soft amber" title="Perlu review"><i class="fas fa-exclamation"></i></span>
+              @if ($reference->needs_review || $reference->candidates->where('status', 'pending')->count())
+                <span class="badge-soft amber" title="Ada kandidat perlu review"><i class="fas fa-exclamation"></i> kandidat</span>
               @endif
             </td>
             <td class="col-end text-nowrap">
-              <button type="button" class="btn btn-sm btn-outline-success btn-action" data-id="{{ $reference->id }}" data-url="{{ route('superuser.enrichment.verify') }}" title="Verifikasi" aria-label="Verifikasi {{ $reference->brand }} {{ $reference->searah }}">
+              <button type="button" class="btn btn-sm btn-outline-success btn-action" data-id="{{ $reference->id }}" data-url="{{ route('superuser.enrichment.verify') }}" title="Verifikasi referensi aktif lama" aria-label="Verifikasi referensi aktif {{ $reference->brand }} {{ $reference->searah }}">
                 <i class="fas fa-check"></i>
               </button>
               <button type="button" class="btn btn-sm btn-outline-danger btn-action" data-id="{{ $reference->id }}" data-url="{{ route('superuser.enrichment.reject') }}" title="Tolak" aria-label="Tolak {{ $reference->brand }} {{ $reference->searah }}">
@@ -132,7 +139,11 @@
                     @if ($reference->sources && count($reference->sources))
                     <ul class="pl-20 mb-0">
                       @foreach ($reference->sources as $source)
-                      <li><a href="{{ $source['url'] ?? '#' }}" target="_blank" rel="noopener">{{ isset($source['title']) ? \Illuminate\Support\Str::limit($source['title'], 60) : ($source['url'] ?? '-') }}</a></li>
+                      @if (isset($source['url']) && is_string($source['url']) && filter_var($source['url'], FILTER_VALIDATE_URL) && in_array(strtolower((string) parse_url($source['url'], PHP_URL_SCHEME)), ['http', 'https'], true))
+                      <li><a href="{{ $source['url'] }}" target="_blank" rel="noopener noreferrer">{{ isset($source['title']) ? \Illuminate\Support\Str::limit($source['title'], 60) : $source['url'] }}</a></li>
+                      @else
+                      <li>Sumber tidak valid</li>
+                      @endif
                       @endforeach
                     </ul>
                     @else
@@ -147,6 +158,40 @@
                   @endif
                 </div>
               </div>
+              <hr>
+              <h6>Riwayat kandidat</h6>
+              @forelse ($reference->candidates as $candidate)
+              <div class="border rounded p-10 mb-10 candidate" data-id="{{ $candidate->id }}">
+                <strong>Kandidat #{{ $candidate->id }}</strong> &middot; {{ $candidate->status }} &middot; {{ $candidate->created_at->format('d/m/Y H:i') }}
+                &middot; Dasar revisi {{ $candidate->base_revision }} / aktif {{ $reference->revision }}
+                @if ($candidate->log)
+                &middot; {{ $candidate->log->driver }} / {{ $candidate->log->model }}
+                @endif
+                @if ($candidate->reviewed_at)
+                &middot; Ditinjau {{ $candidate->reviewed_at->format('d/m/Y H:i') }} oleh ID {{ $candidate->reviewed_by ?: '-' }}
+                @endif
+                @if ($candidate->status === 'pending' && $candidate->base_revision !== $reference->revision)
+                <span class="text-danger">Kedaluwarsa; jalankan ulang.</span>
+                @endif
+                <details class="mt-10"><summary>Data kandidat dan validasi</summary>
+                  <pre style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ json_encode(['hasil' => $candidate->payload, 'validasi' => $candidate->validation, 'produk' => $candidate->products, 'sumber_ditinjau' => $candidate->reviewed_sources], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre>
+                </details>
+                @if ($candidate->previous_snapshot)
+                <details><summary>Snapshot referensi sebelum persetujuan</summary>
+                  <pre style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ json_encode($candidate->previous_snapshot, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre>
+                </details>
+                @endif
+                @if ($candidate->status === 'pending')
+                <p class="small mt-10 mb-0">Periksa data dan masukkan dua URL sumber berbeda yang relevan. Persetujuan akan mengganti referensi aktif.</p>
+                <input type="url" class="form-control form-control-sm candidate-source mt-10" placeholder="URL sumber pertama" value="{{ $candidate->payload['verification']['sources'][0]['url'] ?? '' }}">
+                <input type="url" class="form-control form-control-sm candidate-source mt-10" placeholder="URL sumber kedua" value="{{ $candidate->payload['verification']['sources'][1]['url'] ?? '' }}">
+                <button type="button" class="btn btn-sm btn-success mt-10 btn-candidate-approve" data-url="{{ route('superuser.enrichment.candidate.approve') }}">Setujui dan terapkan</button>
+                <button type="button" class="btn btn-sm btn-outline-danger mt-10 btn-candidate-reject" data-url="{{ route('superuser.enrichment.candidate.reject') }}">Tolak kandidat</button>
+                @endif
+              </div>
+              @empty
+              <p class="text-muted">Belum ada kandidat baru.</p>
+              @endforelse
             </td>
           </tr>
           @empty
@@ -191,6 +236,27 @@
 <script>
   $('.btn-detail').on('click', function () {
     $($(this).data('target')).toggleClass('d-none');
+  });
+
+  $('.btn-candidate-approve, .btn-candidate-reject').on('click', function () {
+    var btn = $(this);
+    var candidate = btn.closest('.candidate');
+    var approve = btn.hasClass('btn-candidate-approve');
+    if (approve && !confirm('Pastikan data dan sumber telah diperiksa. Terapkan kandidat ini sebagai referensi aktif?')) {
+      return;
+    }
+    var data = { id: candidate.data('id') };
+    if (approve) {
+      data.sources = candidate.find('.candidate-source').map(function () { return $(this).val().trim(); }).get();
+    }
+    btn.prop('disabled', true);
+    $.ajax({ url: btn.data('url'), method: 'POST', data: data, dataType: 'JSON' })
+      .done(function () { window.location.reload(); })
+      .fail(function (xhr) {
+        btn.prop('disabled', false);
+        var notification = xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.notification;
+        alert(notification ? notification.content : 'Request gagal (HTTP ' + xhr.status + ')');
+      });
   });
 
   $('.btn-action').on('click', function () {

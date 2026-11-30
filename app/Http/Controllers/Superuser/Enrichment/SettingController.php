@@ -38,7 +38,7 @@ class SettingController extends Controller
                 'model' => setting('enrichment.model.' . $name, $config['model']),
                 'default_model' => $config['model'],
                 'supports_search' => !empty($config['supports_search']),
-                'has_key' => !empty(setting('enrichment.credentials.' . $name . '.api_key', '')) || !empty(env($config['env_key'])),
+                'has_key' => !empty(setting('enrichment.credentials.' . $name . '.encrypted_api_key', '')) || !empty(setting('enrichment.credentials.' . $name . '.api_key', '')) || !empty(env($config['env_key'])),
             ];
         }
 
@@ -62,6 +62,7 @@ class SettingController extends Controller
         $validator = Validator::make($request->all(), [
             'driver' => 'required|string',
             'model' => 'nullable|string|max:50',
+            'api_key' => 'nullable|string|max:4096',
             'fallback' => 'nullable|array',
         ]);
 
@@ -84,7 +85,8 @@ class SettingController extends Controller
         ];
 
         if ($request->filled('api_key')) {
-            $payload['enrichment.credentials.' . $request->driver . '.api_key'] = trim($request->api_key);
+            $payload['enrichment.credentials.' . $request->driver . '.encrypted_api_key'] = \Illuminate\Support\Facades\Crypt::encryptString(trim($request->api_key));
+            $payload['enrichment.credentials.' . $request->driver . '.api_key'] = null;
         }
 
         setting($payload);

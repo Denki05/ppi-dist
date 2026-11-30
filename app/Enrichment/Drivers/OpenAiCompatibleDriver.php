@@ -63,8 +63,11 @@ class OpenAiCompatibleDriver implements Driver
         $prefix = ucfirst($this->config['name']) . ' API: ';
 
         $systemPrompt = (string) $this->config['system_prompt'];
-        if (trim((string) $this->config['no_search_note']) !== '') {
-            $systemPrompt .= "\n\n" . $this->config['no_search_note'];
+        if (empty($this->config['use_search'])) {
+            $systemPrompt = preg_replace('/^\d+\.\s+Gunakan pencarian web\..*(?:\R\s{3,}.*)*$/mu', '', $systemPrompt);
+            if (trim((string) $this->config['no_search_note']) !== '') {
+                $systemPrompt .= "\n\n" . $this->config['no_search_note'];
+            }
         }
 
         $payload = [
@@ -163,6 +166,11 @@ class OpenAiCompatibleDriver implements Driver
             $result['error'] = 'JSON di respons ' . $this->config['name'] . ' tidak valid';
 
             return $result;
+        }
+
+        if (isset($data['verification']) && is_array($data['verification'])) {
+            $data['verification']['sources'] = [];
+            $data['verification']['needs_review'] = true;
         }
 
         $result['success'] = true;

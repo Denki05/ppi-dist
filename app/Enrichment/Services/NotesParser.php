@@ -28,7 +28,7 @@ class NotesParser
         $result['has_internal_notes'] = true;
 
         $sections = preg_split(
-            '/(?:^|[\r\n;])\s*(top|middle|heart|base)\s*notes?\s*[:;,\-]*/iu',
+            '/(?:^|[\r\n;,])\s*(top|middle|heart|base)\s*notes?\s*[:;,\-]*/iu',
             $description,
             -1,
             PREG_SPLIT_DELIM_CAPTURE
@@ -39,11 +39,11 @@ class NotesParser
                 $level = mb_strtolower($sections[$i]);
                 $level = ($level === 'heart') ? 'middle' : $level;
                 $content = isset($sections[$i + 1]) ? $sections[$i + 1] : '';
-                $result[$level] = self::splitItems($content);
+                $result[$level] = array_merge($result[$level], self::splitItems($content));
             }
-        } elseif (preg_match('/notes?\s*[:;,\-]*/iu', $description)) {
-            $parts = preg_split('/notes?\s*[:;,\-]*/iu', $description, 2);
-            $result['flat'] = self::splitItems(isset($parts[1]) ? $parts[1] : '');
+        } else {
+            $description = preg_replace('/^notes?\s*[:;,\-]\s*/iu', '', $description);
+            $result['flat'] = self::splitItems($description);
         }
 
         return $result;

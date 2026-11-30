@@ -35,6 +35,7 @@ class FragranceReference extends Model
         'review_reasons' => 'array',
         'needs_review' => 'boolean',
         'verified_at' => 'datetime',
+        'revision' => 'integer',
     ];
 
     const STATUS = [
@@ -58,6 +59,11 @@ class FragranceReference extends Model
     public function products()
     {
         return $this->belongsToMany('App\Entities\Master\Product', 'product_reference_map', 'fragrance_reference_id', 'product_id');
+    }
+
+    public function candidates()
+    {
+        return $this->hasMany(EnrichmentCandidate::class, 'fragrance_reference_id')->orderBy('id', 'desc');
     }
 
     public function logs()

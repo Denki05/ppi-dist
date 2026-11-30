@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Superuser\Enrichment;
 
+use App\Entities\Enrichment\EnrichmentCandidate;
 use App\Entities\Enrichment\EnrichmentLog;
 use App\Entities\Enrichment\FragranceAccord;
 use App\Entities\Enrichment\FragranceNote;
@@ -235,12 +236,22 @@ class EnrichmentController extends Controller
         $label = $reference['brand'] . ' - ' . $reference['searah'];
         $summary = ['label' => $label, 'ref_key' => $reference['ref_key'], 'summary' => '', 'error' => false, 'quota_exceeded' => false];
 
-        $referenceRow = FragranceReference::withTrashed()->firstOrNew(['ref_key' => $reference['ref_key']]);
+        DB::table('fragrance_references')->insertOrIgnore([
+            'ref_key' => $reference['ref_key'],
+            'brand' => $reference['brand'],
+            'searah' => $reference['searah'],
+            'status' => FragranceReference::STATUS['PENDING'],
+            'revision' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $referenceRow = FragranceReference::withTrashed()->where('ref_key', $reference['ref_key'])->firstOrFail();
         if ($referenceRow->trashed()) {
-            $referenceRow->restore();
+            $summary['summary'] = '<span class="badge badge-warning">DILEWATI</span> Referensi telah dihapus.';
+
+            return $summary;
         }
-        $referenceRow->brand = $reference['brand'];
-        $referenceRow->searah = $reference['searah'];
+        $baseRevision = $referenceRow->revision;
 
         $internalNotes = ReferenceGrouper::internalNotesFor($reference);
         $searahExpected = SearahParser::parse($reference['searah']);
@@ -249,30 +260,19 @@ class EnrichmentController extends Controller
         $enrichResult = $driver->enrich($reference['brand'], $reference['searah'], $internalNotes);
         $durationMs = (int) round((microtime(true) - $startAt) * 1000);
 
-        DB::transaction(function () use ($referenceRow, $driver, $enrichResult, $durationMs) {
-            $referenceRow->save();
-            EnrichmentLog::create([
-                'fragrance_reference_id' => $referenceRow->id,
-                'driver' => $driver->name(),
-                'model' => $enrichResult['model'],
-                'use_search' => !empty($enrichResult['use_search']),
-                'status' => $enrichResult['success'] ? EnrichmentLog::STATUS['SUCCESS'] : EnrichmentLog::STATUS['ERROR'],
-                'http_status' => $enrichResult['http_status'],
-                'error_message' => $enrichResult['error'],
-                'raw_response' => $enrichResult['raw'],
-                'duration_ms' => $durationMs,
-            ]);
-        });
+        $log = EnrichmentLog::create([
+            'fragrance_reference_id' => $referenceRow->id,
+            'driver' => $driver->name(),
+            'model' => $enrichResult['model'],
+            'use_search' => !empty($enrichResult['use_search']),
+            'status' => $enrichResult['success'] ? EnrichmentLog::STATUS['SUCCESS'] : EnrichmentLog::STATUS['ERROR'],
+            'http_status' => $enrichResult['http_status'],
+            'error_message' => $enrichResult['error'],
+            'raw_response' => $enrichResult['raw'],
+            'duration_ms' => $durationMs,
+        ]);
 
         if (!$enrichResult['success']) {
-            if ($referenceRow->match_status === null) {
-                $referenceRow->needs_review = true;
-                $referenceRow->review_reasons = ['Request LLM gagal: ' . $enrichResult['error']];
-                $referenceRow->status = FragranceReference::STATUS['PENDING'];
-                $referenceRow->verified_at = null;
-                $referenceRow->save();
-            }
-
             $summary['summary'] = '<span class="badge badge-danger">GAGAL</span> ' . htmlspecialchars($enrichResult['error'], ENT_QUOTES);
             $summary['error'] = true;
             $summary['quota_exceeded'] = ($enrichResult['http_status'] === 429
@@ -283,6 +283,12 @@ class EnrichmentController extends Controller
         }
 
         $data = $enrichResult['data'];
+        if (!isset($data['verification']) || !is_array($data['verification'])) {
+            $data['verification'] = [];
+        }
+        if (!isset($data['verification']['cross_check']) || !is_array($data['verification']['cross_check'])) {
+            $data['verification']['cross_check'] = [];
+        }
         $internalParsed = NotesParser::parse($internalNotes);
         $internalFlat = NotesParser::flatList($internalParsed);
         $llmNotes = array_merge(
@@ -296,40 +302,22 @@ class EnrichmentController extends Controller
 
         $validation = ResultValidator::evaluate($data, $searahExpected);
 
-        if (!$validation['ok']) {
-            $referenceRow->needs_review = true;
-            $referenceRow->review_reasons = $validation['errors'];
-            $referenceRow->status = FragranceReference::STATUS['PENDING'];
-            $referenceRow->verified_at = null;
-            $referenceRow->save();
+        EnrichmentCandidate::create([
+            'fragrance_reference_id' => $referenceRow->id,
+            'enrichment_log_id' => $log->id,
+            'base_revision' => $baseRevision,
+            'status' => 'pending',
+            'payload' => $data,
+            'validation' => $validation,
+            'products' => array_column($reference['products'], 'id'),
+        ]);
 
-            $summary['summary'] = '<span class="badge badge-danger">SCHEMA INVALID</span> ' . htmlspecialchars(implode('; ', array_slice($validation['errors'], 0, 3)), ENT_QUOTES);
+        if (!$validation['ok']) {
+            $summary['summary'] = '<span class="badge badge-danger">SKEMA INVALID</span> Kandidat disimpan untuk ditinjau.';
             $summary['error'] = true;
 
             return $summary;
         }
-
-        DB::transaction(function () use ($referenceRow, $data, $crossCheck, $validation, $reference) {
-            $this->applyResult($referenceRow, $data, $crossCheck);
-            $referenceRow->needs_review = count($validation['review_reasons']) > 0;
-            $referenceRow->review_reasons = $validation['review_reasons'] ?: null;
-            $referenceRow->status = FragranceReference::STATUS['PENDING'];
-            $referenceRow->verified_at = null;
-            $referenceRow->verified_by = null;
-            $referenceRow->save();
-
-            $this->syncNotes($referenceRow, $data);
-            $this->syncAccords($referenceRow, $data);
-
-            foreach ($reference['products'] as $product) {
-                $map = ProductReferenceMap::withTrashed()->firstOrNew(['product_id' => $product['id']]);
-                $map->fragrance_reference_id = $referenceRow->id;
-                if ($map->trashed()) {
-                    $map->restore();
-                }
-                $map->save();
-            }
-        });
 
         $matchStatus = isset($data['match']['status']) ? $data['match']['status'] : '?';
         if ($matchStatus === 'found' && $validation['review_reasons'] && count($validation['review_reasons']) > 0) {
@@ -340,8 +328,7 @@ class EnrichmentController extends Controller
             $badge = '<span class="badge badge-secondary">' . htmlspecialchars(mb_strtoupper($matchStatus), ENT_QUOTES) . '</span>';
         }
 
-        $year = $referenceRow->release_year !== null ? ' (' . $referenceRow->release_year . ')' : '';
-        $summary['summary'] = $badge . htmlspecialchars($year, ENT_QUOTES) . ' ' . htmlspecialchars($referenceRow->confidence ?: '', ENT_QUOTES);
+        $summary['summary'] = $badge . ' Kandidat disimpan; referensi aktif tidak berubah.';
 
         return $summary;
     }
@@ -379,7 +366,7 @@ class EnrichmentController extends Controller
         foreach (['top' => 'notes_top', 'middle' => 'notes_middle', 'base' => 'notes_base'] as $position => $field) {
             foreach ($referenceRow->{$field} ?: [] as $noteName) {
                 $note = $this->upsertTerm(FragranceNote::class, $noteName);
-                $referenceRow->notes()->attach($note->id, ['position' => $position]);
+                $referenceRow->notes()->wherePivot('position', $position)->syncWithoutDetaching([$note->id => ['position' => $position]]);
             }
         }
     }
@@ -392,7 +379,7 @@ class EnrichmentController extends Controller
         foreach ($referenceRow->main_accords ?: [] as $accordName) {
             $prominence++;
             $accord = $this->upsertTerm(FragranceAccord::class, $accordName);
-            $referenceRow->accords()->attach($accord->id, ['prominence' => $prominence]);
+            $referenceRow->accords()->syncWithoutDetaching([$accord->id => ['prominence' => $prominence]]);
         }
     }
 
@@ -416,13 +403,21 @@ class EnrichmentController extends Controller
             return $this->response(403, ['notification' => ['alert' => 'block', 'type' => 'alert-danger', 'header' => 'Error', 'content' => 'Anda tidak punya akses']]);
         }
 
-        $query = FragranceReference::with(['notes', 'accords']);
+        $query = FragranceReference::with(['notes', 'accords', 'candidates.log']);
 
         if ($request->filled('filter')) {
             if ($request->filter === 'needs_review') {
-                $query->where('needs_review', true);
+                $query->where(function ($sub) {
+                    $sub->where('needs_review', true)->orWhereHas('candidates', function ($candidates) {
+                        $candidates->where('status', 'pending');
+                    });
+                });
             } elseif ($request->filter === 'pending') {
-                $query->where('status', FragranceReference::STATUS['PENDING']);
+                $query->where(function ($sub) {
+                    $sub->where('status', FragranceReference::STATUS['PENDING'])->orWhereHas('candidates', function ($candidates) {
+                        $candidates->where('status', 'pending');
+                    });
+                });
             } elseif ($request->filter === 'verified') {
                 $query->where('status', FragranceReference::STATUS['VERIFIED']);
             }
@@ -432,13 +427,22 @@ class EnrichmentController extends Controller
 
         $counts = [
             'all' => FragranceReference::count(),
-            'needs_review' => FragranceReference::where('needs_review', true)->count(),
-            'pending' => FragranceReference::where('status', FragranceReference::STATUS['PENDING'])->count(),
+            'needs_review' => FragranceReference::where(function ($query) {
+                $query->where('needs_review', true)->orWhereHas('candidates', function ($candidates) {
+                    $candidates->where('status', 'pending');
+                });
+            })->count(),
+            'pending' => FragranceReference::where(function ($query) {
+                $query->where('status', FragranceReference::STATUS['PENDING'])->orWhereHas('candidates', function ($candidates) {
+                    $candidates->where('status', 'pending');
+                });
+            })->count(),
             'verified' => FragranceReference::where('status', FragranceReference::STATUS['VERIFIED'])->count(),
         ];
 
         $provenance = EnrichmentLog::select('id', 'fragrance_reference_id', 'driver', 'model', 'created_at')
                     ->where('status', EnrichmentLog::STATUS['SUCCESS'])
+                    ->whereNotIn('id', EnrichmentCandidate::whereNotNull('enrichment_log_id')->select('enrichment_log_id'))
                     ->whereIn('fragrance_reference_id', $references->pluck('id')->all())
                     ->orderBy('id', 'desc')
                     ->get()
@@ -567,15 +571,26 @@ class EnrichmentController extends Controller
             return $this->response(400, ['notification' => ['alert' => 'block', 'type' => 'alert-danger', 'header' => 'Error', 'content' => 'ID tidak valid']]);
         }
 
-        $reference = FragranceReference::find($request->id);
-        if (!$reference) {
-            return $this->response(404, ['notification' => ['alert' => 'block', 'type' => 'alert-danger', 'header' => 'Error', 'content' => 'Data tidak ditemukan']]);
-        }
+        $error = DB::transaction(function () use ($request) {
+            $reference = FragranceReference::where('id', $request->id)->lockForUpdate()->first();
+            if (!$reference) {
+                return 'Data tidak ditemukan';
+            }
+            $notes = array_merge($reference->notes_top ?: [], $reference->notes_middle ?: [], $reference->notes_base ?: []);
+            if ($reference->match_status !== 'found' || !trim((string) $reference->matched_name) || !trim((string) $reference->matched_brand) || count($notes) === 0 || count($this->sourceUrls($reference->sources ?: [])) < 2) {
+                return 'Hasil harus ditemukan, memiliki nama dan brand acuan, notes, serta minimal dua URL sumber berbeda.';
+            }
+            $reference->status = FragranceReference::STATUS['VERIFIED'];
+            $reference->verified_at = now();
+            $reference->verified_by = Auth::id();
+            $reference->revision++;
+            $reference->save();
 
-        $reference->status = FragranceReference::STATUS['VERIFIED'];
-        $reference->verified_at = now();
-        $reference->verified_by = Auth::id();
-        $reference->save();
+            return null;
+        });
+        if ($error) {
+            return $this->response(400, ['notification' => ['alert' => 'block', 'type' => 'alert-danger', 'header' => 'Belum dapat diverifikasi', 'content' => $error]]);
+        }
 
         return $this->response(200, [
             'notification' => ['alert' => 'notify', 'type' => 'success', 'content' => 'Referensi diverifikasi'],
@@ -594,20 +609,204 @@ class EnrichmentController extends Controller
             return $this->response(400, ['notification' => ['alert' => 'block', 'type' => 'alert-danger', 'header' => 'Error', 'content' => 'ID tidak valid']]);
         }
 
-        $reference = FragranceReference::find($request->id);
-        if (!$reference) {
+        $found = DB::transaction(function () use ($request) {
+            $reference = FragranceReference::where('id', $request->id)->lockForUpdate()->first();
+            if (!$reference) {
+                return false;
+            }
+            $reference->status = FragranceReference::STATUS['REJECTED'];
+            $reference->verified_at = null;
+            $reference->verified_by = null;
+            $reference->revision++;
+            $reference->save();
+
+            return true;
+        });
+        if (!$found) {
             return $this->response(404, ['notification' => ['alert' => 'block', 'type' => 'alert-danger', 'header' => 'Error', 'content' => 'Data tidak ditemukan']]);
         }
-
-        $reference->status = FragranceReference::STATUS['REJECTED'];
-        $reference->verified_at = null;
-        $reference->verified_by = null;
-        $reference->save();
 
         return $this->response(200, [
             'notification' => ['alert' => 'notify', 'type' => 'success', 'content' => 'Referensi ditolak'],
             'redirect_to' => '#datatable',
         ]);
+    }
+
+    public function approveCandidate(Request $request)
+    {
+        if (!$this->checkAccess($request)) {
+            return $this->response(403, ['notification' => ['alert' => 'block', 'type' => 'alert-danger', 'header' => 'Error', 'content' => 'Anda tidak punya akses']]);
+        }
+        $validator = Validator::make($request->all(), [
+            'id' => 'required|integer',
+            'sources' => 'required|array|min:2|max:10',
+            'sources.*' => 'required|string|max:2048',
+        ]);
+        if ($validator->fails()) {
+            return $this->candidateError('Masukkan minimal dua URL sumber.');
+        }
+        $sources = array_map(function ($url) {
+            return ['title' => '', 'url' => trim($url)];
+        }, $request->sources);
+        if (count($this->sourceUrls($sources)) < 2 || count($this->sourceUrls($sources)) !== count($sources)) {
+            return $this->candidateError('Sumber harus berupa URL HTTP atau HTTPS yang berbeda.');
+        }
+        $candidate = EnrichmentCandidate::find($request->id);
+        if (!$candidate) {
+            return $this->candidateError('Kandidat tidak ditemukan.');
+        }
+        $error = DB::transaction(function () use ($candidate, $sources) {
+            $reference = FragranceReference::where('id', $candidate->fragrance_reference_id)->lockForUpdate()->first();
+            $candidate = EnrichmentCandidate::where('id', $candidate->id)->lockForUpdate()->first();
+            if (!$reference || !$candidate || $candidate->status !== 'pending') {
+                return 'Kandidat tidak tersedia atau sudah ditinjau.';
+            }
+            if ($candidate->base_revision !== $reference->revision) {
+                return 'Referensi berubah setelah kandidat dibuat. Jalankan ulang untuk mendapatkan kandidat baru.';
+            }
+            $error = $this->validateCandidateForApproval($candidate, $reference, $sources);
+            if ($error) {
+                return $error;
+            }
+            $this->applyCandidate($reference, $candidate, $sources);
+
+            return null;
+        });
+        if ($error) {
+            return $this->candidateError($error);
+        }
+
+        return $this->response(200, ['notification' => ['alert' => 'notify', 'type' => 'success', 'content' => 'Kandidat disetujui dan diterapkan']]);
+    }
+
+    public function rejectCandidate(Request $request)
+    {
+        if (!$this->checkAccess($request)) {
+            return $this->response(403, ['notification' => ['alert' => 'block', 'type' => 'alert-danger', 'header' => 'Error', 'content' => 'Anda tidak punya akses']]);
+        }
+        $validator = Validator::make($request->all(), ['id' => 'required|integer']);
+        if ($validator->fails() || !($candidate = EnrichmentCandidate::find($request->id))) {
+            return $this->candidateError('Kandidat tidak ditemukan.');
+        }
+        $rejected = DB::transaction(function () use ($candidate) {
+            FragranceReference::where('id', $candidate->fragrance_reference_id)->lockForUpdate()->first();
+            $candidate = EnrichmentCandidate::where('id', $candidate->id)->lockForUpdate()->first();
+            if (!$candidate || $candidate->status !== 'pending') {
+                return false;
+            }
+            $candidate->status = 'rejected';
+            $candidate->reviewed_at = now();
+            $candidate->reviewed_by = Auth::id();
+            $candidate->save();
+
+            return true;
+        });
+        if (!$rejected) {
+            return $this->candidateError('Kandidat sudah ditinjau atau tidak tersedia.');
+        }
+
+        return $this->response(200, ['notification' => ['alert' => 'notify', 'type' => 'success', 'content' => 'Kandidat ditolak; referensi aktif tidak berubah']]);
+    }
+
+    protected function applyCandidate(FragranceReference $reference, EnrichmentCandidate $candidate, array $sources)
+    {
+        $data = $candidate->payload;
+        $data['verification']['sources'] = $sources;
+        $crossCheck = $data['verification']['cross_check'];
+        $candidate->previous_snapshot = $reference->getAttributes();
+        $candidate->reviewed_sources = $sources;
+        $this->applyResult($reference, $data, [
+            'status' => $crossCheck['reference_notes_status'],
+            'differences' => $crossCheck['differences'] ?? [],
+        ]);
+        $reference->needs_review = false;
+        $reference->review_reasons = null;
+        $reference->status = FragranceReference::STATUS['VERIFIED'];
+        $reference->verified_at = now();
+        $reference->verified_by = Auth::id();
+        $reference->revision++;
+        $reference->save();
+        $this->syncNotes($reference, $data);
+        $this->syncAccords($reference, $data);
+        foreach ($candidate->products as $productId) {
+            $map = ProductReferenceMap::withTrashed()->firstOrNew(['product_id' => $productId]);
+            $map->fragrance_reference_id = $reference->id;
+            if ($map->trashed()) {
+                $map->restore();
+            }
+            $map->save();
+        }
+        $candidate->status = 'approved';
+        $candidate->reviewed_at = now();
+        $candidate->reviewed_by = Auth::id();
+        $candidate->save();
+    }
+
+    protected function validateCandidateForApproval(EnrichmentCandidate $candidate, FragranceReference $reference, array $sources)
+    {
+        $data = $candidate->payload;
+        if (!is_array($data) || empty($candidate->validation['ok'])) {
+            return 'Skema kandidat tidak valid; jalankan ulang sebelum verifikasi.';
+        }
+        $data['verification']['sources'] = $sources;
+        $validation = ResultValidator::evaluate($data, SearahParser::parse($reference->searah));
+        if (!$validation['ok'] || ($data['match']['status'] ?? null) !== 'found') {
+            return 'Kandidat harus memiliki skema valid dan kecocokan found.';
+        }
+        if (NameNormalizer::refKeyFor($data['input']['brand'], $data['input']['searah']) !== $reference->ref_key) {
+            return 'Identitas input kandidat berbeda dari referensi yang ditinjau.';
+        }
+        $notes = [];
+        foreach (['top', 'middle', 'base'] as $position) {
+            $items = $data['notes'][$position] ?? null;
+            if (!is_array($items)) {
+                return 'Format notes kandidat tidak valid.';
+            }
+            $notes = array_merge($notes, $items);
+        }
+        $accords = $data['main_accords'] ?? null;
+        if (!is_array($accords) || count($notes) === 0) {
+            return 'Kandidat harus memiliki notes dan format accords yang valid.';
+        }
+        foreach (array_merge($notes, $accords) as $item) {
+            if (!is_string($item) || trim($item) === '' || mb_strlen($item) > 255) {
+                return 'Notes atau accords kandidat tidak valid.';
+            }
+        }
+        $ids = $candidate->products;
+        if (!is_array($ids) || count($ids) === 0 || count(array_unique($ids)) !== count($ids)) {
+            return 'Daftar produk kandidat tidak valid.';
+        }
+        $products = Product::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+        if ($products->count() !== count($ids)) {
+            return 'Produk kandidat tidak lagi tersedia.';
+        }
+        foreach ($products as $product) {
+            $subBrand = \App\Entities\Master\SubBrandReference::where('id', $product->sub_brand_reference_id)->lockForUpdate()->first();
+            if (!$subBrand || (int) $product->status !== Product::STATUS['ACTIVE'] || stripos((string) $subBrand->link, 'fragrantica') === false || NameNormalizer::refKeyFor($this->referenceBrand($subBrand, $product->brand_name), $subBrand->name) !== $reference->ref_key) {
+                return 'Identitas atau status produk berubah sejak kandidat dibuat. Jalankan ulang.';
+            }
+        }
+
+        return null;
+    }
+
+    protected function candidateError($message)
+    {
+        return $this->response(400, ['notification' => ['alert' => 'block', 'type' => 'alert-danger', 'header' => 'Kandidat tidak dapat diproses', 'content' => $message]]);
+    }
+
+    protected function sourceUrls(array $sources)
+    {
+        $urls = [];
+        foreach ($sources as $source) {
+            $url = is_array($source) && isset($source['url']) ? trim((string) $source['url']) : '';
+            if (filter_var($url, FILTER_VALIDATE_URL) && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)) {
+                $urls[] = rtrim(mb_strtolower($url), '/');
+            }
+        }
+
+        return array_values(array_unique($urls));
     }
 
     public function sampleRun(Request $request)
@@ -659,14 +858,13 @@ class EnrichmentController extends Controller
                  . ($data['validation']['ok'] ? '' : '<br>' . htmlspecialchars(implode('; ', array_slice($data['validation']['errors'], 0, 5)), ENT_QUOTES)) . '<br>'
                  . 'Alasan review: ' . htmlspecialchars(implode('; ', $data['validation']['review_reasons'] ?: ['-']), ENT_QUOTES);
 
-        if ($matchStatus === 'not_found') {
-            $correct = ($data['validation']['ok'] || true) && count($data['validation']['errors']) === 0;
-            $content .= '<br><strong>' . ($correct ? 'Sampel negatif DITERIMA (not_found, benar)' : 'Ada masalah di atas') . '</strong>';
-        }
-
         return $this->response(200, [
             'notification' => ['alert' => 'block', 'type' => $matchStatus === 'found' ? 'alert-info' : 'alert-warning', 'header' => 'Hasil uji (tidak disimpan)', 'content' => $content],
             'data' => $data,
+            'raw_response' => $enrichResult['raw'],
+            'driver' => $driver->name(),
+            'model' => $enrichResult['model'],
+            'use_search' => !empty($enrichResult['use_search']),
         ]);
     }
 }

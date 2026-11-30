@@ -12,6 +12,8 @@ Route::group([
     Route::get('/compare', 'EnrichmentController@compare')->name('compare');
     Route::post('/verify', 'EnrichmentController@verify')->name('verify');
     Route::post('/reject', 'EnrichmentController@reject')->name('reject');
+    Route::post('/candidate/approve', 'EnrichmentController@approveCandidate')->name('candidate.approve');
+    Route::post('/candidate/reject', 'EnrichmentController@rejectCandidate')->name('candidate.reject');
     Route::post('/sample_run', 'EnrichmentController@sampleRun')->name('sample_run');
 
     Route::group(['as' => 'settings.', 'prefix' => '/settings'], function () {
