@@ -4,7 +4,7 @@ namespace App\Imports\Master;
 
 use App\Entities\Master\CustomerOtherAddress;
 use App\Jobs\SyncCustomerToTrial;
-use App\Services\MemberSyncService;
+use App\Jobs\SyncMemberToCrm;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\SkipsOnFailure;
 use Maatwebsite\Excel\Concerns\SkipsFailures;
@@ -238,13 +238,14 @@ class CustomerOtherAddressImport2 implements ToCollection, WithHeadingRow, WithS
             return;
         }
 
-        // Push ke CRM setelah data lokal tersimpan (best-effort).
-        // Kegagalan push tidak boleh menggagalkan import yang sudah commit.
+        // Push ke CRM setelah data lokal tersimpan (best-effort, lewat queue).
+        // Dijalankan di background agar import tidak menunggu HTTP call ke CRM
+        // dan tidak kena max_execution_time.
         foreach ($sync_payloads as $payload) {
             try {
-                MemberSyncService::push($payload);
+                SyncMemberToCrm::dispatch($payload);
             } catch (\Throwable $e) {
-                Log::warning('Member sync CRM dilewati', [
+                Log::warning('Gagal dispatch SyncMemberToCrm', [
                     'member_id' => $payload['member_id'] ?? null,
                     'error'     => $e->getMessage(),
                 ]);
