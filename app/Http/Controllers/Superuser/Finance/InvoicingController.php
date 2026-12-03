@@ -11,6 +11,8 @@ use App\Entities\Penjualan\PackingOrderDetail;
 use App\Entities\Penjualan\PackingOrderItem;
 use App\DataTables\Finance\InvoicingTable;
 use App\DataTables\Report\PiutangFakturTable;
+use App\Exports\Reports\PiutangFakturExport;
+use Maatwebsite\Excel\Facades\Excel;
 use App\Entities\Master\Customer;
 use App\Entities\Master\Company;
 use App\Entities\Master\Ekspedisi;
@@ -59,6 +61,50 @@ class InvoicingController extends Controller
     public function json2(Request $request, PiutangFakturTable $datatable)
     {
         return $datatable->build($request);
+    }
+
+    public function exportPiutangFakturPdf(Request $request, PiutangFakturTable $datatable)
+    {
+        if (Auth::user()->is_superuser == 0 && (empty($this->access) || empty($this->access->user) || $this->access->can_read == 0)) {
+            return redirect()->route('superuser.index')->with('error', 'Anda tidak punya akses untuk membuka menu terkait');
+        }
+
+        $startDate = $request->input('startDate', Carbon::now()->startOfMonth()->toDateString());
+        $endDate = $request->input('endDate', Carbon::now()->toDateString());
+        $request->merge(['startDate' => $startDate, 'endDate' => $endDate]);
+        $rows = $datatable->exportRows($request);
+
+        $pdf = PDF::loadView('superuser.finance.invoicing.piutang_faktur_pdf', compact('rows', 'startDate', 'endDate'))
+            ->setPaper('a4', 'portrait');
+        $dompdf = $pdf->getDomPDF();
+        $dompdf->render();
+        $canvas = $dompdf->getCanvas();
+        $font = $dompdf->getFontMetrics()->getFont('Helvetica', 'normal');
+        $canvas->page_text(26, $canvas->get_height() - 30, Carbon::now()->format('d/m/Y'), $font, 7, [0, 0, 0]);
+        $canvas->page_text($canvas->get_width() - 100, $canvas->get_height() - 30, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 7, [0, 0, 0]);
+        $filename = 'piutang-faktur-' . $startDate . '-sampai-' . $endDate . '.pdf';
+
+        return response($dompdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        ]);
+    }
+
+    public function exportPiutangFakturExcel(Request $request, PiutangFakturTable $datatable)
+    {
+        if (Auth::user()->is_superuser == 0 && (empty($this->access) || empty($this->access->user) || $this->access->can_read == 0)) {
+            return redirect()->route('superuser.index')->with('error', 'Anda tidak punya akses untuk membuka menu terkait');
+        }
+
+        $startDate = $request->input('startDate', Carbon::now()->startOfMonth()->toDateString());
+        $endDate = $request->input('endDate', Carbon::now()->toDateString());
+        $request->merge(['startDate' => $startDate, 'endDate' => $endDate]);
+        $rows = $datatable->exportRows($request);
+
+        return Excel::download(
+            new PiutangFakturExport($rows, $startDate, $endDate),
+            'piutang-faktur-' . $startDate . '-sampai-' . $endDate . '.xlsx'
+        );
     }
 
     public function missingInvoices()
@@ -1053,9 +1099,10 @@ class InvoicingController extends Controller
 
         // $currentDate = Carbon::now();
         $customer = CustomerOtherAddress::get();
-
         $data = [
-            'customer' => $customer
+            'customer' => $customer,
+            'periode_from' => Carbon::now()->startOfMonth()->toDateString(),
+            'periode_to' => Carbon::now()->toDateString(),
         ];
         // return view('superuser.finance.invoicing.index' ,$data);
         return view($this->view."report",$data);

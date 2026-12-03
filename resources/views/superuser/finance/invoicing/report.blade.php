@@ -25,13 +25,13 @@
               <label class="col-md-2 col-form-label text-left" for="period">Period From :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="periode_from" id="periode_from" >
+                  <input type="date" class="form-control form-control" name="periode_from" id="periode_from" value="{{ $periode_from }}">
                 </div>
               </div>
               <label class="col-md-2 col-form-label text-left" for="product">Period To :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="periode_to" id="periode_to">
+                  <input type="date" class="form-control form-control" name="periode_to" id="periode_to" value="{{ $periode_to }}">
                 </div>
               </div>
             </div>
@@ -120,6 +120,7 @@
 <script type="text/javascript">
     $(document).ready(function() {
         $('.js-select2').select2();
+        $('#customer').val(['all']).trigger('change');
 
         let startDate = $('#periode_from').val();
         let endDate = $('#periode_to').val();
@@ -127,6 +128,16 @@
         let datatableUrl = '{{ route('superuser.finance.invoicing.json2') }}';
         let firstDatatableUrl = datatableUrl + '?startDate=' + startDate + '&endDate=' + endDate +
           '&customer=all';
+        let pdfExportUrl = '{{ route('superuser.finance.invoicing.exportPiutangFakturPdf') }}';
+        let excelExportUrl = '{{ route('superuser.finance.invoicing.exportPiutangFakturExcel') }}';
+
+        function exportUrl(url) {
+            var customers = $('#customer').val();
+            var selectedCustomers = customers && customers.length ? customers.join(',') : 'all';
+            return url + '?startDate=' + encodeURIComponent($('#periode_from').val()) +
+                '&endDate=' + encodeURIComponent($('#periode_to').val()) +
+                '&customer=' + encodeURIComponent(selectedCustomers);
+        }
 
         var datatable = $('#datatables').DataTable({
             processing: true,
@@ -156,6 +167,25 @@
                 { data: 'status_faktur' },
             ],
             order: [[0, 'asc'], [1, 'asc']],
+            dom: "<'row'<'col-sm-2'l><'col-sm-7 text-left'B><'col-sm-3'f>>" +
+                "<'row'<'col-sm-12'tr>>" +
+                "<'row'<'col-sm-5'i><'col-sm-7'p>>",
+            buttons: [
+                {
+                    text: '<i class="fa fa-file-excel-o"></i>',
+                    titleAttr: 'Export Excel',
+                    action: function() {
+                        window.location.href = exportUrl(excelExportUrl);
+                    }
+                },
+                {
+                    text: '<i class="fa fa-file-pdf-o"></i>',
+                    titleAttr: 'Export PDF',
+                    action: function() {
+                        window.location.href = exportUrl(pdfExportUrl);
+                    }
+                }
+            ],
             rowGroup: {
                 dataSrc: 'account_customer',
                 startRender: function(rows, group) {
