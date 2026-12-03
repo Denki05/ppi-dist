@@ -11,7 +11,11 @@ use Maatwebsite\Excel\Concerns\WithMapping;
 /**
  * Template import member yang sudah terisi otomatis (kategori, zona,
  * customer, kota, provinsi, dan is_default_member). Kolom sm/am, asm,
- * pic, officer sengaja kosong agar user hanya mengisi yang perlu.
+ * pic, officer, dan account representative sengaja kosong agar user
+ * hanya mengisi yang perlu. Isian memakai username superusers.
+ *
+ * Baris diurutkan berdasarkan nama customer (store/member) agar sama
+ * dengan urutan file setting employee management.
  */
 class CustomerOtherAddressImportTemplate2 implements FromQuery, WithHeadings, WithMapping, ShouldAutoSize
 {
@@ -26,6 +30,9 @@ class CustomerOtherAddressImportTemplate2 implements FromQuery, WithHeadings, Wi
         'asm',
         'pic',
         'officer',
+        'account_representative',
+        'account_representative_2',
+        'account_representative_3',
         'is_default_member',
     ];
 
@@ -44,8 +51,18 @@ class CustomerOtherAddressImportTemplate2 implements FromQuery, WithHeadings, Wi
             ->join('master_customers', 'master_customer_other_addresses.customer_id', '=', 'master_customers.id')
             ->leftJoin('master_customer_categories', 'master_customers.category_id', '=', 'master_customer_categories.id')
             ->where('master_customers.status', '1')
-            ->where('master_customers.existence', '1')
-            ->orderBy('master_customer_other_addresses.name');
+            ->orderBy('master_customer_other_addresses.name')
+            ->orderBy('master_customer_other_addresses.text_kota')
+            ->orderBy('master_customer_other_addresses.id')
+            // Hanya satu member default per store: id terkecil.
+            ->addSelect([
+                'default_member_id' => CustomerOtherAddress::query()
+                    ->select('id')
+                    ->whereColumn('customer_id', 'master_customers.id')
+                    ->where('member_default', 1)
+                    ->orderBy('id')
+                    ->limit(1),
+            ]);
     }
 
     public function headings(): array
@@ -66,7 +83,11 @@ class CustomerOtherAddressImportTemplate2 implements FromQuery, WithHeadings, Wi
             '',
             '',
             '',
-            (int) $row->member_default,
+            '',
+            '',
+            '',
+            // 1 = member default store ini, 0 = bukan.
+            (string) $row->id === (string) $row->default_member_id ? 1 : 0,
         ];
     }
 }

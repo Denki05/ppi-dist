@@ -124,9 +124,9 @@ Route::group([
         Route::post('/getzipcode', 'CustomerController@getzipcode')->name('getzipcode');
         Route::post('/getcustomertype', 'CustomerController@getcustomertype')->name('getcustomertype');
         Route::post('/delete_multiple', 'CustomerController@destroyMultiple')->name('delete_multiple');
-        Route::get('/gps_editor', 'CustomerController@gpsEditor')->name('gps_editor');
-        Route::get('/gps_editor/json', 'CustomerController@gpsEditorJson')->name('gps_editor.json');
-        Route::post('/gps_editor/update', 'CustomerController@gpsEditorUpdate')->name('gps_editor.update');
+        Route::get('/gps_maps', 'CustomerController@gpsEditor')->name('gps_maps');
+        Route::get('/gps_maps/json', 'CustomerController@gpsEditorJson')->name('gps_maps.json');
+        Route::post('/gps_maps/update', 'CustomerController@gpsEditorUpdate')->name('gps_maps.update');
         Route::get('/changeStatusActive/{id}', 'CustomerController@changeStatusActive')->name('changeStatusActive');
         Route::get('/changeStatusInactive/{id}', 'CustomerController@changeStatusInactive')->name('changeStatusInactive');
         Route::get('/changeExistenceEnable/{id}', 'CustomerController@changeExistenceEnable')->name('changeExistenceEnable');
@@ -142,6 +142,7 @@ Route::group([
             Route::post('/other_address/getkecamatan', 'CustomerOtherAddressController@getkecamatan')->name('getkecamatan');
             Route::post('/other_address/getkelurahan', 'CustomerOtherAddressController@getkelurahan')->name('getkelurahan');
             Route::post('/other_address/getzipcode', 'CustomerOtherAddressController@getzipcode')->name('getzipcode');
+            Route::post('/other_address/updateLastYearOrder', 'CustomerOtherAddressController@updateLastYearOrder')->name('updateLastYearOrder');
         });
 
         Route::group(['as' => 'contact.'], function() {
@@ -263,6 +264,7 @@ Route::group([
         Route::get('/export', 'CustomerOtherAddressController@export')->name('export');
         Route::get('/import_template2', 'CustomerOtherAddressController@import_template2')->name('import_template2');
         Route::post('/import2', 'CustomerOtherAddressController@import2')->name('import2');
+        Route::post('/import2/preview', 'CustomerOtherAddressController@import2_preview')->name('import2_preview');
     });
     Route::resource('customer_other_address', 'CustomerOtherAddressController');
 

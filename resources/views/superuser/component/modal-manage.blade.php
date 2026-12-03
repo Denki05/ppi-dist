@@ -26,11 +26,15 @@
                 </button>
               </a>
               <hr>
+              {{-- id input harus unik: halaman bisa punya form import lain (mis. Import Employee) --}}
+              @php
+                $manage_import_input_id = 'import_file_' . (isset($import_input_suffix) ? $import_input_suffix : 'manage');
+              @endphp
               <form action="{{ $import_url ?? '' }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 <div class="custom-file">
-                  <input type="file" class="custom-file-input" id="import_file" name="import_file" data-toggle="custom-file-input" required>
-                  <label class="custom-file-label" for="import_file">Choose file</label>
+                  <input type="file" class="custom-file-input" id="{{ $manage_import_input_id }}" name="import_file" data-toggle="custom-file-input" required>
+                  <label class="custom-file-label" for="{{ $manage_import_input_id }}">Choose file</label>
                 </div>
                 
                 <button type="submit" class="btn mt-10 w-100 btn-alt-primary">Import</button>

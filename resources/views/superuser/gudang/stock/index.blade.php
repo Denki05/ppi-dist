@@ -319,7 +319,7 @@ body{ background:#1f242a; font-family: "Segoe UI", Roboto, sans-serif; }
             </button>
 
             <button type="button" class="btn btn-success btn-sm" id="btnExportValuation" title="Harga jual x stock x kurs 18.500">
-                <i class="fa fa-file-excel me-1"></i> Stock Valuation
+                <i class="fa fa-file-excel me-1"></i> Export Excel (Kurs 18.500)
             </button>
 
             </div>
@@ -671,7 +671,8 @@ body{ background:#1f242a; font-family: "Segoe UI", Roboto, sans-serif; }
           • <strong>Backfill KS</strong> — selisih dijelaskan Stock Adjustment yang belum masuk kartu stok. Jurnal KS disisipkan, fisik tidak diubah.<br>
           • <strong>Fisik = KS</strong> — selisih tanpa adjustment dan tidak ada DO kirim terbuka.<br>
           • <strong>Lepas reservasi</strong> — reserved lebih besar dari qty DO yang belum kirim.<br>
-          • <strong>Batalkan log orphan</strong> — log aktif yang DO-nya sudah tidak ada.
+          • <strong>Batalkan log orphan</strong> — log aktif yang DO-nya sudah tidak ada.<br>
+          • <strong>Hitung ulang kartu stok</strong> — saldo berjalan antar baris KS tidak nyambung (mis. baris koreksi yang disisipkan dengan saldo salah) atau ada kode transaksi dobel.
         </small>
         <div id="reconcileResult" class="small">Pilih gudang di filter, lalu klik Cari.</div>
       </div>
@@ -1136,6 +1137,16 @@ function loadRebuildProducts(warehouseId) {
             let badge = r.auto_fixable
                 ? '<span class="badge bg-success">Auto</span> '
                 : '<span class="badge bg-danger">Manual</span> ';
+            let chain = '';
+            if (r.has_chain_issue) {
+                chain = '<div class="text-danger small">KS patah di '
+                    + escHtml((r.chain_break_at && r.chain_break_at.code) || '-')
+                    + ' (' + escHtml((r.chain_break_at && r.chain_break_at.created_at) || '-') + '), '
+                    + 'selisih ' + fmtQty(r.chain_break_diff || 0)
+                    + ', saldo seharusnya ' + fmtQty(r.chain_sum || 0)
+                    + ((r.chain_dup_codes || []).length ? ', kode dobel: ' + escHtml(r.chain_dup_codes.join(', ')) : '')
+                    + '</div>';
+            }
             html += '<tr><td>' + escHtml(r.product_packaging_id) + '</td>'
                 + '<td class="text-end">' + fmtQty(r.fisik) + '</td>'
                 + '<td class="text-end">' + (r.ks === null ? '-' : fmtQty(r.ks)) + '</td>'
@@ -1144,7 +1155,7 @@ function loadRebuildProducts(warehouseId) {
                 + '<td class="text-end">' + (r.selisih_fisik === null ? '-' : fmtQty(r.selisih_fisik)) + '</td>'
                 + '<td class="text-end">' + fmtQty(r.reserved) + '</td>'
                 + '<td class="text-end">' + fmtQty(r.log_aktif) + '</td>'
-                + '<td>' + badge + escHtml(r.reason || '') + '</td></tr>';
+                + '<td>' + badge + escHtml(r.reason || '') + chain + '</td></tr>';
         });
         return html + '</tbody></table></div>';
     }
@@ -1180,12 +1191,13 @@ function loadRebuildProducts(warehouseId) {
     $('#btnReconcileSync').on('click', function () {
         let wid = $('#warehouse').val();
         if (!wid) return;
-        if (!confirm('Jalankan perbaikan otomatis yang aman? Backfill KS, fisik = KS bila tidak ada DO kirim, lepas reservasi menggantung, batalkan log orphan. Baris dengan DO kirim/KS minus/log menggantung tetap Manual.')) return;
+        if (!confirm('Jalankan perbaikan otomatis yang aman? Hitung ulang kartu stok yang patah, backfill KS, fisik = KS bila tidak ada DO kirim, lepas reservasi menggantung, batalkan log orphan. Baris dengan DO kirim/KS minus/log menggantung tetap Manual.')) return;
         $('#reconcileResult').html('Memperbaiki...');
         $.post("{{ route('superuser.gudang.stock.reconcileSync') }}", {
             warehouse_id: wid, _token: '{{ csrf_token() }}'
         }).done(function (res) {
-            let html = '<div class="alert alert-info py-2">Backfill KS: <strong>'
+            let html = '<div class="alert alert-info py-2">Kartu stok dihitung ulang: <strong>'
+                + (res.fixed_recalc || 0) + '</strong>, Backfill KS: <strong>'
                 + res.fixed_backfill + '</strong>, Fisik diperbaiki: <strong>'
                 + res.fixed_fisik + '</strong>, reservasi dilepas: <strong>'
                 + (res.fixed_reserved || 0) + '</strong>, orphan dibersihkan: <strong>'

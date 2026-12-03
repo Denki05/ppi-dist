@@ -553,7 +553,11 @@ class CustomerOtherAddressController extends Controller
             $import = new CustomerOtherAddressImport();
             Excel::import($import, $request->import_file);
         
-            return redirect()->back()->with(['collect_success' => $import->success, 'collect_error' => $import->error]);
+            return redirect()->back()->with([
+                'collect_success' => $import->success,
+                'collect_error'   => $import->error,
+                'import_source'   => 'Import (Manage)',
+            ]);
         }
     }
 
@@ -686,7 +690,188 @@ class CustomerOtherAddressController extends Controller
             $import = new CustomerOtherAddressImport2();
             Excel::import($import, $request->import_file);
         
-            return redirect()->back()->with(['collect_success' => $import->success, 'collect_error' => $import->error]);
+            return redirect()->back()->with([
+                'collect_success' => $import->success,
+                'collect_error'   => $import->error,
+                'import_source'   => 'Import Employee',
+            ]);
         }
+    }
+
+    /**
+     * Halaman cross-check: bandingkan data member di DB (sebelum import)
+     * dengan isi file Excel yang akan diimport. Tidak mengubah data apa pun.
+     */
+    public function import2_preview(Request $request)
+    {
+        if(Auth::user()->is_superuser == 0){
+            if(empty($this->access) || empty($this->access->user) || $this->access->can_create == 0){
+                return redirect()->route('superuser.index')->with('error','Anda tidak punya akses untuk membuka menu terkait');
+            }
+        }
+
+        $validator = Validator::make($request->all(), [
+            'import_file' => 'required|file|mimes:xls,xlsx|max:2048',
+        ]);
+
+        if ($validator->fails()) {
+            return redirect()->back()->withErrors($validator->errors()->all());
+        }
+
+        $path = $request->file('import_file')->getRealPath();
+        $reader = \PhpOffice\PhpSpreadsheet\IOFactory::createReaderForFile($path);
+        $reader->setReadDataOnly(true);
+        $sheet = $reader->load($path)->getActiveSheet();
+        $rows = $sheet->toArray(null, true, true, false);
+
+        $header = array_map(function ($h) {
+            return strtolower(trim((string) $h));
+        }, $rows[0]);
+
+        $colIndex = [];
+        foreach ($header as $i => $h) {
+            $colIndex[$h] = $i;
+        }
+
+        $usernames = DB::table('superusers')->pluck('username')->map(function ($u) {
+            return strtolower($u);
+        })->flip()->all();
+
+        $initialMap = [
+            'kantor'       => 'nia',
+            'erick'        => 'eric',
+            'kumala'       => 'mala',
+            'ridwan'       => 'smjakarta001',
+            'putri munika' => 'putri',
+        ];
+        $blankValues = ['-', '--', 'n/a', 'na', 'null', 'none'];
+
+        $fields = [
+            'sm'                                => 'sm/am',
+            'ams'                               => 'asm',
+            'pic'                               => 'pic',
+            'officer'                           => 'officer',
+            'account_representative'            => 'account_representative',
+            'account_representative_optional_1' => 'account_representative_2',
+            'account_representative_optional_2' => 'account_representative_3',
+        ];
+
+        $get = function ($row, $key) use ($colIndex) {
+            return isset($colIndex[$key]) ? trim((string) $row[$colIndex[$key]]) : '';
+        };
+
+        $preview = [];
+        $rowNumber = 1;
+
+        foreach (array_slice($rows, 1) as $row) {
+            $rowNumber++;
+            $id = $get($row, 'id');
+
+            if ($id === '') {
+                continue;
+            }
+
+            $member = DB::table('master_customer_other_addresses as mo')
+                ->leftJoin('master_customers as mc', 'mc.id', '=', 'mo.customer_id')
+                ->select('mo.*', 'mc.name as customer_name', 'mc.status as customer_status')
+                ->where('mo.id', $id)
+                ->first();
+
+            $item = [
+                'row'      => $rowNumber,
+                'id'       => $id,
+                'customer' => $member ? $member->customer_name : $get($row, 'customer'),
+                'kota'     => $member ? $member->text_kota : $get($row, 'kota'),
+                'status'   => $member ? (int) $member->customer_status : null,
+                'found'    => (bool) $member,
+                'changes'  => [],
+                'errors'   => [],
+            ];
+
+            if (!$member) {
+                $item['errors'][] = 'Member dengan ID ini tidak ditemukan di database.';
+                $preview[] = $item;
+                continue;
+            }
+
+            if ((int) $member->customer_status !== 1) {
+                $item['errors'][] = 'Customer tidak aktif (status != 1), baris akan dilewati.';
+            }
+
+            foreach ($fields as $column => $excelKey) {
+                $raw = $get($row, $excelKey);
+
+                if ($raw === '') {
+                    continue;
+                }
+
+                $value = $raw;
+                $key = strtolower($raw);
+
+                if (isset($initialMap[$key]) && isset($usernames[$initialMap[$key]])) {
+                    $value = $initialMap[$key];
+                }
+
+                $isBlank = in_array(strtolower($value), $blankValues, true);
+
+                if (!$isBlank && !isset($usernames[strtolower($value)])) {
+                    $item['errors'][] = "{$excelKey} = '{$raw}' bukan username yang terdaftar.";
+                }
+
+                $newValue = $isBlank ? null : $value;
+                $oldValue = $member->{$column};
+
+                if ((string) $oldValue !== (string) $newValue) {
+                    $item['changes'][] = [
+                        'field' => $column,
+                        'label' => $excelKey,
+                        'old'   => $oldValue,
+                        'new'   => $newValue,
+                    ];
+                }
+            }
+
+            $preview[] = $item;
+        }
+
+        $summary = [
+            'total'    => count($preview),
+            'found'    => count(array_filter($preview, function ($p) { return $p['found']; })),
+            'missing'  => count(array_filter($preview, function ($p) { return !$p['found']; })),
+            'changed'  => count(array_filter($preview, function ($p) { return count($p['changes']) > 0; })),
+            'unchanged'=> count(array_filter($preview, function ($p) { return $p['found'] && count($p['changes']) === 0; })),
+            'errors'   => count(array_filter($preview, function ($p) { return count($p['errors']) > 0; })),
+        ];
+
+        return view('superuser.master.customer.import_preview', compact('preview', 'summary'));
+    }
+
+    public function updateLastYearOrder(Request $request)
+    {
+        $addresses = DB::table('master_customer_other_addresses as mcoa')
+            ->leftJoin('penjualan_so as so', 'mcoa.id', '=', 'so.customer_other_address_id')
+            ->select(
+                'mcoa.id',
+                'mcoa.last_year_order',
+                DB::raw("COALESCE(MAX(YEAR(so.so_date)), 2024) as last_order_year")
+            )
+            ->groupBy('mcoa.id', 'mcoa.last_year_order')
+            ->get();
+
+        $updated = 0;
+
+        foreach ($addresses as $addr) {
+            if ((int) $addr->last_year_order !== (int) $addr->last_order_year) {
+                DB::table('master_customer_other_addresses')
+                    ->where('id', $addr->id)
+                    ->update([
+                        'last_year_order' => $addr->last_order_year,
+                        'updated_at'      => now(), // jika tabel punya field timestamp
+                    ]);
+                $updated++;
+            }
+        }
+
+        return redirect()->route('superuser.master.customer.index')->with('success', "Proses selesai. Total diupdate: {$updated}");
     }
 }

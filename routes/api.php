@@ -192,3 +192,5 @@ Route::get('brands/all', [ApiCustomerController::class, 'getApiDataAllBrands']);
 
 // Customer Other Address untuk SO module
 Route::get('customers/member', [ApiCustomerController::class, 'getApiDataCustomerMember']);
+
+Route::get('customers/geo/list', [\App\Http\Controllers\Api\ApiCustomerGeoController::class, 'list']);
