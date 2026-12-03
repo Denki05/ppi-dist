@@ -95,6 +95,7 @@
                       <th>Hutang(Asing)</th>
                       <th>Tempo</th>
                       <th>Status Faktur</th>
+                      <th>Nama Officer</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -139,6 +140,14 @@
                 '&customer=' + encodeURIComponent(selectedCustomers);
         }
 
+        function formatRupiah(value) {
+            return new Intl.NumberFormat('id-ID', {
+                style: 'currency',
+                currency: 'IDR',
+                maximumFractionDigits: 0
+            }).format(Number(value) || 0);
+        }
+
         var datatable = $('#datatables').DataTable({
             processing: true,
             serverSide: true,
@@ -161,10 +170,21 @@
                     }
                 },
                 { data: 'jatuh_tempo' },
-                { data: 'nilai_faktur' },
-                { data: 'hutang_asing' },
+                {
+                    data: 'nilai_faktur',
+                    render: function(data, type) {
+                        return type === 'display' ? formatRupiah(data) : data;
+                    }
+                },
+                {
+                    data: 'hutang_asing',
+                    render: function(data, type) {
+                        return type === 'display' ? formatRupiah(data) : data;
+                    }
+                },
                 { data: 'diff_days' },
                 { data: 'status_faktur' },
+                { data: 'officer', defaultContent: '-' },
             ],
             order: [[0, 'asc'], [1, 'asc']],
             dom: "<'row'<'col-sm-2'l><'col-sm-7 text-left'B><'col-sm-3'f>>" +
@@ -204,13 +224,12 @@
                             return a + (parseFloat(b) || 0); 
                         }, 0);
 
-                    // Create the group header row with totals
+                    // Satu baris subtotal customer: label tepat di kiri nominal Rupiah.
                     return $('<tr/>')
-                        .append('<td style="font-weight:bold; background-color: #bfbfbf;">' + group + '</td>') // Group header in `account_customer` column
-                        .append('<td colspan="2" style="background-color: #bfbfbf;"></td>') // Empty cells for the remaining columns
-                        .append('<td style="font-weight:bold; background-color: #bfbfbf;">' + totalNilaiFaktur.toFixed(2) + '</td>') // Total for `nilai_faktur`
-                        .append('<td style="font-weight:bold; background-color: #bfbfbf;">' + totalHutangAsing.toFixed(2) + '</td>') // Total for `hutang_asing`
-                        .append('<td colspan="3" style="background-color: #bfbfbf;"></td>'); // Empty cells for the remaining columns
+                        .append('<td colspan="3" style="font-weight:bold; text-align:right; background-color:#bfbfbf;">' + group + ' — Total Customer</td>')
+                        .append('<td style="font-weight:bold; text-align:right; background-color:#bfbfbf;">' + formatRupiah(totalNilaiFaktur) + '</td>')
+                        .append('<td style="font-weight:bold; text-align:right; background-color:#bfbfbf;">' + formatRupiah(totalHutangAsing) + '</td>')
+                        .append('<td colspan="3" style="background-color:#bfbfbf;"></td>');
                 }
             },
             columnDefs: [

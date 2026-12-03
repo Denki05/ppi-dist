@@ -6,6 +6,7 @@ use App\DataTables\Table;
 use App\Entities\Finance\Invoicing;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use DB;
 
 class PiutangFakturTable extends Table
@@ -28,7 +29,10 @@ class PiutangFakturTable extends Table
             ->leftJoin('penjualan_retur_cost', 'penjualan_retur.id', '=', 'penjualan_retur_cost.retur_id')
             ->select(
                 'master_customer_other_addresses.name AS customer_name', 
-                'master_customer_other_addresses.text_kota AS customer_kota', 
+                'master_customer_other_addresses.text_kota AS customer_kota',
+                Schema::hasColumn('master_customer_other_addresses', 'officer')
+                    ? 'master_customer_other_addresses.officer AS officer'
+                    : DB::raw("'' AS officer"),
                 'finance_invoicing.code AS no_faktur',
                 DB::raw('
                     CASE
