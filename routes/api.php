@@ -30,6 +30,8 @@ Route::group(['middleware' => 'user.apikey'], function () {
         ->where('id', '[A-Za-z0-9._-]{1,60}');
     // Daftar market ber-scope untuk menu Customer AO
     Route::get('customers/market', [\App\Http\Controllers\Api\ApiCustomerSearchController::class, 'marketList']);
+    // Titik koordinat customer (per member) untuk Visit Light
+    Route::get('customers/geo/list', [\App\Http\Controllers\Api\ApiCustomerGeoController::class, 'list']);
 });
 
 // === Sinkronisasi user dari trans (master) -> trial (pusat user) ===

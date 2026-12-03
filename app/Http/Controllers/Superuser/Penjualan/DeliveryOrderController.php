@@ -716,55 +716,62 @@ class DeliveryOrderController extends Controller
             // ======================================================
             // INSERT STOCK MOVE (OUTBOUND - DO DELIVERED)
             // ======================================================
-            $alreadyMoved = \App\Entities\Gudang\StockMove::where('code_transaction', $transactionCode)->exists();
-            
-            if (!$alreadyMoved) {
-                $stockService = new StockService();
-                $items = PackingOrderItem::where('do_id', $do_id)->get();
-            
-                // ✅ DETEKSI LINTAS BULAN
-                $soDate    = \Carbon\Carbon::parse($get_so->so_date);
-                $now       = now();
-                $isCrossMonth = $soDate->format('Y-m') !== $now->format('Y-m');
-            
-                $transactionDate = $isCrossMonth
-                    ? $soDate->copy()->endOfDay()
-                    : $now;
-            
-                if ($isCrossMonth) {
-                    \Illuminate\Support\Facades\Log::info('⚠️ StockMove backdate terdeteksi', [
-                        'do_code'          => $transactionCode,
-                        'so_date'          => $soDate->toDateString(),
-                        'update_resi_date' => $now->toDateString(),
-                        'backdate_to'      => $transactionDate->toDateTimeString(),
-                    ]);
+            $stockService = new StockService();
+            $items = PackingOrderItem::where('do_id', $do_id)->get();
+
+            $soDate = \Carbon\Carbon::parse($get_so->so_date);
+            $now = now();
+            $isCrossMonth = $soDate->format('Y-m') !== $now->format('Y-m');
+            $transactionDate = $isCrossMonth ? $soDate->copy()->endOfDay() : $now;
+
+            if ($isCrossMonth) {
+                \Illuminate\Support\Facades\Log::info('StockMove backdate terdeteksi', [
+                    'do_code' => $transactionCode,
+                    'so_date' => $soDate->toDateString(),
+                    'update_resi_date' => $now->toDateString(),
+                    'backdate_to' => $transactionDate->toDateTimeString(),
+                ]);
+            }
+
+            $grouped = [];
+            foreach ($items as $item) {
+                $pid = preg_replace('/_\d+$/', '', $item->product_packaging_id);
+                if (!isset($grouped[$pid])) {
+                    $grouped[$pid] = 0;
                 }
-            
-                // GROUPING PRODUCT (GABUNG FREE + NON FREE)
-                $grouped = [];
-                foreach ($items as $item) {
-                    $pid = preg_replace('/_\d+$/', '', $item->product_packaging_id);
-                    if (!isset($grouped[$pid])) {
-                        $grouped[$pid] = 0;
-                    }
-                    $grouped[$pid] += (float) $item->qty;
+                $grouped[$pid] += (float) $item->qty;
+            }
+
+            foreach ($grouped as $pid => $totalQty) {
+                $existingMoves = StockMove::where('code_transaction', $transactionCode)
+                    ->where('warehouse_id', $get_do->warehouse_id)
+                    ->where('product_packaging_id', $pid)
+                    ->get();
+                $existingIn = (float) $existingMoves->sum('stock_in');
+                $existingOut = (float) $existingMoves->sum('stock_out');
+                $expectedQty = round($totalQty, 4);
+
+                if ($existingIn > 0.0001 || $existingOut - $expectedQty > 0.0001) {
+                    throw new \Exception('Kartu stok DO ' . $transactionCode . ' untuk pack ' . $pid . ' tidak sesuai qty item. Perlu pemeriksaan manual.');
                 }
-            
-                // INSERT STOCK MOVE
-                foreach ($grouped as $pid => $totalQty) {
-                    $note = $transactionCode . ' - ' 
-                          . ($get_do->member->name ?? '') . ' ' 
-                          . ($get_do->member->text_kota ?? '');
-            
-                    $stockService->recordAdministrativeLog(
-                        $get_do->warehouse_id,
-                        $pid,
-                        round($totalQty, 2),
-                        $transactionCode,
-                        $note,
-                        $transactionDate 
-                    );
+
+                $remainingQty = round($expectedQty - $existingOut, 4);
+                if ($remainingQty <= 0.0001) {
+                    continue;
                 }
+
+                $note = $transactionCode . ' - '
+                      . ($get_do->member->name ?? '') . ' '
+                      . ($get_do->member->text_kota ?? '');
+
+                $stockService->recordAdministrativeLog(
+                    $get_do->warehouse_id,
+                    $pid,
+                    $remainingQty,
+                    $transactionCode,
+                    $note,
+                    $transactionDate
+                );
             }
 
             // Update SalesOrder items and log

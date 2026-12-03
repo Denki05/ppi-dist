@@ -199,8 +199,10 @@ class StockController extends Controller
             */
             $openingInject = StockMove::where('warehouse_id', $warehouse->id)
                                 ->where('product_packaging_id', $productId)
+                                ->whereNull('deleted_at')
                                 ->where('code_transaction', 'like', 'OPENING-%')
                                 ->orderBy('created_at', 'asc')
+                                ->orderBy('id', 'asc')
                                 ->first();
 
             if ($openingInject && $openingInject->created_at->format('Y-m') === $month) {
@@ -221,13 +223,28 @@ class StockController extends Controller
                 | AMBIL OPENING BALANCE BULAN LALU
                 |--------------------------------------------------------------------------
                 */
-                $openingBalancePrevMonth = StockMove::where('warehouse_id', $warehouse->id)
+                // Saldo awal = stock_balance baris terakhir sebelum awal bulan (sama dengan
+                // yang dipakai index/KS). SUM(in-out) hanya fallback bila belum ada baris.
+                $lastPrevMove = StockMove::where('warehouse_id', $warehouse->id)
                                             ->where('product_packaging_id', $productId)
+                                            ->whereNull('deleted_at')
+                                            ->where('created_at', '<', $startDate)
+                                            ->orderBy('created_at', 'desc')
+                                            ->orderBy('id', 'desc')
+                                            ->first();
+
+                if ($lastPrevMove) {
+                    $openingBalancePrevMonth = (float) $lastPrevMove->stock_balance;
+                } else {
+                    $openingBalancePrevMonth = (float) (StockMove::where('warehouse_id', $warehouse->id)
+                                            ->where('product_packaging_id', $productId)
+                                            ->whereNull('deleted_at')
                                             ->where('created_at', '<', $startDate)
                                             ->selectRaw('SUM(stock_in - stock_out) as saldo')
-                                            ->value('saldo') ?? 0;
+                                            ->value('saldo') ?? 0);
+                }
 
-                if ($openingBalancePrevMonth > 0) {
+                if ($lastPrevMove || abs($openingBalancePrevMonth) > 0.001) {
                     $balance += $openingBalancePrevMonth;
                     $collect[] = [
                         'created_at'  => '-', 
@@ -249,8 +266,10 @@ class StockController extends Controller
             */
             $moves = StockMove::where('warehouse_id', $warehouse->id)
                         ->where('product_packaging_id', $productId)
+                        ->whereNull('deleted_at')
                         ->whereBetween('created_at', [$startDate, $endDate])
                         ->orderBy('created_at', 'asc')
+                        ->orderBy('id', 'asc')
                         ->get();
 
             foreach ($moves as $m) {
@@ -1278,9 +1297,163 @@ class StockController extends Controller
      * - DO final (status 6/7): KS dipotong & log ditutup.
      * Maka: fisik = KS - log DO status 5, dan reserved = log DO status <= 4.
      */
-    private function reconcileMetrics($stock)
+    /**
+     * Integritas kartu stok: saldo berjalan tiap baris harus sama dengan
+     * saldo baris sebelumnya + stock_in - stock_out. Juga deteksi kode
+     * transaksi dobel (mis. receiving yang terposting dua kali).
+     */
+    private function stockChainMetrics($warehouseId, $productPackagingId)
     {
-        $pid = $stock->product_packaging_id;
+        $moves = DB::table('gudang_move_stock')
+            ->where('warehouse_id', $warehouseId)
+            ->where('product_packaging_id', $productPackagingId)
+            ->whereNull('deleted_at')
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->get(['id', 'code_transaction', 'stock_in', 'stock_out', 'stock_balance', 'created_at']);
+
+        $running = 0;
+        $breakAt = null;
+        $breakDiff = 0;
+        $codes = [];
+
+        foreach ($moves as $i => $m) {
+            $running += ((float) $m->stock_in - (float) $m->stock_out);
+            $diff = round((float) $m->stock_balance - $running, 2);
+
+            if ($i > 0 && abs($diff) > 0.01 && $breakAt === null) {
+                $breakAt = $m;
+                $breakDiff = $diff;
+            }
+
+            $code = trim((string) $m->code_transaction);
+            if ($code !== '') {
+                $codes[$code] = ($codes[$code] ?? 0) + 1;
+            }
+        }
+
+        $dupCodes = [];
+        foreach ($codes as $code => $count) {
+            if ($count > 1) $dupCodes[] = $code;
+        }
+
+        // Kode dobel hanya bermasalah bila barisnya duplikat sungguhan:
+        // - receiving: jumlah baris KS melebihi jumlah batch di receiving_detail
+        //   (satu receiving bisa sah punya beberapa baris dengan qty sama untuk batch berbeda)
+        // - selain receiving: qty & waktu identik (indikasi terposting dua kali)
+        // Kode OPENING-* dikecualikan: barisnya bernilai 0 dan tidak memengaruhi saldo.
+        $dupSuspect = [];
+        foreach ($dupCodes as $code) {
+            if (stripos($code, 'OPENING-') === 0) continue;
+
+            $rows = $moves->where('code_transaction', $code);
+
+            if (stripos($code, 'RI-') === 0 || stripos($code, '11SPP') === 0) {
+                $receiving = DB::table('receiving')
+                    ->where('code', preg_replace('/^RI-/', '', $code))
+                    ->where('warehouse_id', $warehouseId)
+                    ->first();
+
+                if ($receiving) {
+                    $batchCount = DB::table('receiving_detail')
+                        ->where('receiving_id', $receiving->id)
+                        ->where('product_packaging_id', $productPackagingId)
+                        ->whereNull('deleted_at')
+                        ->count();
+
+                    if ($rows->count() > $batchCount) {
+                        $dupSuspect[] = $code;
+                    }
+                    continue;
+                }
+            }
+
+            // DO: satu DO bisa sah punya beberapa item dengan produk sama (SO berbeda)
+            $do = DB::table('penjualan_do')->where('do_code', $code)->first();
+            if ($do) {
+                $itemCount = DB::table('penjualan_do_item')
+                    ->where('do_id', $do->id)
+                    ->where('product_packaging_id', $productPackagingId)
+                    ->whereNull('deleted_at')
+                    ->count();
+
+                if ($rows->count() > $itemCount) {
+                    $dupSuspect[] = $code;
+                }
+                continue;
+            }
+
+            $signatures = [];
+            foreach ($rows as $row) {
+                $signatures[] = $row->created_at . '|' . (float) $row->stock_in . '|' . (float) $row->stock_out;
+            }
+            if (count($signatures) !== count(array_unique($signatures))) {
+                $dupSuspect[] = $code;
+            }
+        }
+        $dupCodes = $dupSuspect;
+
+        $lastBalance = $moves->isNotEmpty() ? (float) $moves->last()->stock_balance : null;
+        $sumDiff = $lastBalance === null ? 0 : round($lastBalance - $running, 2);
+
+        $reasons = [];
+        if ($breakAt !== null) {
+            $reasons[] = 'saldo baris ' . $breakAt->code_transaction . ' (' . $breakAt->created_at . ') '
+                . ($breakDiff > 0 ? 'lebih ' : 'kurang ') . abs($breakDiff)
+                . ', saldo akhir seharusnya ' . number_format($running, 2);
+        }
+        if (!empty($dupCodes)) {
+            $reasons[] = 'kode transaksi dobel: ' . implode(', ', array_slice($dupCodes, 0, 5))
+                . (count($dupCodes) > 5 ? ' (+' . (count($dupCodes) - 5) . ')' : '');
+        }
+
+        return [
+            'has_issue' => $breakAt !== null || !empty($dupCodes),
+            'break_at' => $breakAt ? [
+                'id' => $breakAt->id,
+                'code' => $breakAt->code_transaction,
+                'created_at' => $breakAt->created_at,
+            ] : null,
+            'break_diff' => $breakDiff,
+            'sum' => round($running, 2),
+            'last_balance' => $lastBalance,
+            'sum_diff' => $sumDiff,
+            'dup_codes' => $dupCodes,
+            'reason' => implode('; ', $reasons),
+        ];
+    }
+
+    /**
+     * Hitung ulang stock_balance berurutan dari nol untuk satu produk+gudang.
+     * Mengembalikan jumlah baris yang berubah.
+     */
+    private function recalculateChain($warehouseId, $productPackagingId)
+    {
+        $moves = DB::table('gudang_move_stock')
+            ->where('warehouse_id', $warehouseId)
+            ->where('product_packaging_id', $productPackagingId)
+            ->whereNull('deleted_at')
+            ->orderBy('created_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->get(['id', 'stock_in', 'stock_out', 'stock_balance']);
+
+        $running = 0;
+        $changed = 0;
+        foreach ($moves as $m) {
+            $running += ((float) $m->stock_in - (float) $m->stock_out);
+            if (abs((float) $m->stock_balance - $running) > 0.001) {
+                DB::table('gudang_move_stock')
+                    ->where('id', $m->id)
+                    ->update(['stock_balance' => $running, 'updated_at' => now()]);
+                $changed++;
+            }
+        }
+
+        return $changed;
+    }
+
+    private function reconcileMetrics($stock)
+    {        $pid = $stock->product_packaging_id;
         $wid = (int) $stock->warehouse_id;
 
         $ks = DB::table('gudang_move_stock')
@@ -1320,6 +1493,8 @@ class StockController extends Controller
         $reserved = (float) $stock->reserved_quantity;
         $ksBalance = $ks ? (float) $ks->stock_balance : null;
 
+        $chain = $this->stockChainMetrics($wid, $pid);
+
         $expectedFisik = $ksBalance === null ? null : round($ksBalance - $logSent, 2);
         $selisihFisik = $expectedFisik === null ? null : round($quantity - $expectedFisik, 2);
         $expectedReserved = round($logOpen, 2);
@@ -1329,6 +1504,7 @@ class StockController extends Controller
         $hasBookingIssue = abs($selisihBooking) > 0.01;
         $hasStale = $logStale > 0.01;
         $hasOrphan = $logOrphan > 0.01;
+        $hasChainIssue = $chain['has_issue'];
 
         // Adjustment yang belum masuk KS: hanya yang lebih baru dari KS terakhir
         // supaya saldo history lama tidak ikut bergeser.
@@ -1374,6 +1550,9 @@ class StockController extends Controller
             $reasons[] = 'Log aktif ' . round($logStale, 2) . ' pada DO final/void (manual)';
             $blocked = true;
         }
+        if ($hasChainIssue) {
+            $reasons[] = 'Kartu stok patah: ' . $chain['reason'];
+        }
 
         if ($hasFisikIssue && $ksBalance !== null && !$blocked) {
             if ($logSent > 0.01) {
@@ -1402,6 +1581,10 @@ class StockController extends Controller
             $fixMode = 'orphan';
         }
 
+        if ($hasChainIssue && !$blocked && $fixMode === 'manual') {
+            $fixMode = 'recalc';
+        }
+
         if (empty($reasons)) {
             $reasons[] = 'Perlu pengecekan manual';
             $blocked = true;
@@ -1428,7 +1611,12 @@ class StockController extends Controller
             'has_booking_issue' => $hasBookingIssue,
             'has_stale' => $hasStale,
             'has_orphan' => $hasOrphan,
-            'has_issue' => $hasFisikIssue || $hasBookingIssue || $hasStale || $hasOrphan,
+            'has_chain_issue' => $hasChainIssue,
+            'chain_break_at' => $chain['break_at'],
+            'chain_break_diff' => $chain['break_diff'],
+            'chain_sum' => $chain['sum'],
+            'chain_dup_codes' => $chain['dup_codes'],
+            'has_issue' => $hasFisikIssue || $hasBookingIssue || $hasStale || $hasOrphan || $hasChainIssue,
             'auto_fixable' => !$blocked && $fixMode !== 'manual',
             'fix_mode' => $fixMode,
             'reason' => implode('; ', $reasons),
@@ -1445,7 +1633,9 @@ class StockController extends Controller
         $stocks = DB::table('master_product_min_stocks')
             ->where('warehouse_id', $warehouseId)
             ->orderBy('product_packaging_id')
-            ->get();
+            ->get()
+            ->unique('product_packaging_id')
+            ->values();
 
         $rows = [];
         foreach ($stocks as $stock) {
@@ -1467,6 +1657,11 @@ class StockController extends Controller
                 'fix_mode' => $m['fix_mode'],
                 'reason' => $m['reason'],
                 'adj_backfill' => $m['adj_total'],
+                'has_chain_issue' => $m['has_chain_issue'],
+                'chain_break_at' => $m['chain_break_at'],
+                'chain_break_diff' => $m['chain_break_diff'],
+                'chain_sum' => $m['chain_sum'],
+                'chain_dup_codes' => $m['chain_dup_codes'],
             ];
         }
 
@@ -1496,15 +1691,17 @@ class StockController extends Controller
 
         $fixedFisik = 0;
         $fixedOrphan = 0;
-        $fixedBackfill = 0;
-        $fixedReserved = 0;
+        $fixedBackfill = 0;        $fixedReserved = 0;
+        $fixedRecalc = 0;
         $manual = [];
         $details = [];
 
         $stocks = DB::table('master_product_min_stocks')
             ->where('warehouse_id', $warehouseId)
             ->orderBy('product_packaging_id')
-            ->get();
+            ->get()
+            ->unique('product_packaging_id')
+            ->values();
 
         foreach ($stocks as $stock) {
             $m = $this->reconcileMetrics($stock);
@@ -1542,6 +1739,19 @@ class StockController extends Controller
                 $manual[] = $m['product_packaging_id'] . ' (belum ada kartu stok)';
                 continue;
             }
+
+            // 2. Kartu stok patah (saldo berjalan tidak nyambung) → hitung ulang berantai
+            if ($m['has_chain_issue']) {
+                $changed = $this->recalculateChain($m['warehouse_id'], $m['product_packaging_id']);
+                if ($changed > 0) {
+                    $fixedRecalc++;
+                    $details[] = $m['product_packaging_id'] . ': ' . $changed . ' baris kartu stok dihitung ulang ('
+                        . $m['reason'] . ')';
+                }
+                $m = $this->reconcileMetrics($stock);
+                if (!$m['has_issue']) continue;
+            }
+
             if ($m['ks_balance'] < -0.01) {
                 $manual[] = $m['product_packaging_id'] . ' (saldo KS minus ' . $m['ks_balance'] . ' — perlu penyesuaian stok masuk)';
                 continue;
@@ -1607,6 +1817,7 @@ class StockController extends Controller
             'fixed_orphan' => $fixedOrphan,
             'fixed_backfill' => $fixedBackfill,
             'fixed_reserved' => $fixedReserved,
+            'fixed_recalc' => $fixedRecalc,
             'need_manual' => $manual,
             'remaining' => $remaining,
             'details' => $details,
