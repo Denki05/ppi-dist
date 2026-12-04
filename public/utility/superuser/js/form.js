@@ -5,6 +5,16 @@ $('form.ajax').submit(function (e) {
 
   var form = $(this);
 
+  if (form.is('.js-validation-signin') && !form.data('gps-ready') && typeof window.prepareLoginGps === 'function') {
+    form.find("button[type='submit']").prop('disabled', true);
+    window.prepareLoginGps(form).then(function () {
+      form.data('gps-ready', true);
+      form.trigger('submit');
+      form.data('gps-ready', false);
+    });
+    return;
+  }
+
   form.find("button[type='submit']").prop('disabled', true);
 
   let data = new FormData(this);

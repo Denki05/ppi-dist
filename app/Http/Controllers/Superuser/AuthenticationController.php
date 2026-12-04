@@ -23,6 +23,13 @@ class AuthenticationController extends Controller
         ]);
     }
 
+    public function storeLoginLocation(Request $request)
+    {
+        app(\App\Services\LoginGpsRecorder::class)->pendingLocation($request);
+
+        return response()->json(['ok' => true]);
+    }
+
     public function login(Request $request)
     {
         if ($request->ajax()) {
@@ -76,6 +83,12 @@ class AuthenticationController extends Controller
                 $request->session()->regenerate();
 
                 $user = Auth::guard('superuser')->user();
+
+                try {
+                    app(\App\Services\LoginGpsRecorder::class)->record($user, $request, 'password');
+                } catch (\Throwable $e) {
+                    report($e);
+                }
 
                 // Warning akun lama: email random / belum link Google -> arahkan ke Profil portal.
                 if ($this->needsEmailFix($user)) {

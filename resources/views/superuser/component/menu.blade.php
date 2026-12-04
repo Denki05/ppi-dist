@@ -1475,6 +1475,7 @@ body.nz-audio-locked .nz-sound-warn {
                                     </ul>
                                 </li>
                                 <li><a class="dropdown-item" href="{{ route('superuser.report.customer_type_brand_uv.index') }}">UV</a></li>
+                                <li><a class="dropdown-item" href="{{ route('superuser.account.login_gps.index') }}"><i class="fa-solid fa-location-dot"></i> Login GPS</a></li>
                             </ul>
                         </li>
                         @endif
