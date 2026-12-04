@@ -36,7 +36,7 @@ class PiutangFakturExport implements FromArray, ShouldAutoSize, WithColumnFormat
         $data = [
             ['LAPORAN PIUTANG FAKTUR'],
             ['Periode: ' . Carbon::parse($this->startDate)->format('d-m-Y') . ' - ' . Carbon::parse($this->endDate)->format('d-m-Y')],
-            ['No. Faktur', 'Tanggal Faktur', 'Jatuh Tempo', 'Nilai Faktur', 'Hutang (Asing)', 'Tempo', 'Status'],
+            ['No. Faktur', 'Tanggal Faktur', 'Jatuh Tempo', 'Nilai Faktur', 'Hutang (Asing)', 'Tempo', 'Status', 'Officer'],
         ];
 
         foreach ($this->rows->groupBy('customer') as $customer => $customerRows) {
@@ -45,7 +45,7 @@ class PiutangFakturExport implements FromArray, ShouldAutoSize, WithColumnFormat
             $this->totalAmount += $customerAmount;
             $this->totalDebt += $customerDebt;
             $this->groupRows[] = count($data) + 1;
-            $data[] = [$customer, '', '', '', '', '', ''];
+            $data[] = [$customer, '', '', '', '', '', '', ''];
 
             foreach ($customerRows as $row) {
                 $data[] = [
@@ -56,15 +56,16 @@ class PiutangFakturExport implements FromArray, ShouldAutoSize, WithColumnFormat
                     $row['debt'],
                     $row['tempo'],
                     $row['status'],
+                    $row['officer'],
                 ];
             }
 
             $this->subtotalRows[] = count($data) + 1;
-            $data[] = ['Total Customer', '', '', $customerAmount, $customerDebt, '', ''];
+            $data[] = ['Total Customer', '', '', $customerAmount, $customerDebt, '', '', ''];
         }
 
         $this->totalRow = count($data) + 1;
-        $data[] = ['TOTAL KESELURUHAN', '', '', $this->totalAmount, $this->totalDebt, '', ''];
+        $data[] = ['TOTAL KESELURUHAN', '', '', $this->totalAmount, $this->totalDebt, '', '', ''];
 
         return $data;
     }
@@ -79,40 +80,40 @@ class PiutangFakturExport implements FromArray, ShouldAutoSize, WithColumnFormat
 
     public function styles(Worksheet $sheet)
     {
-        $sheet->getStyle('A1:G' . $this->totalRow)->getFont()->setName('Arial')->setSize(11)->getColor()->setRGB('263445');
-        $sheet->mergeCells('A1:G1');
-        $sheet->mergeCells('A2:G2');
-        $sheet->getStyle('A1:G1')->getFont()->setBold(true)->setSize(18)->getColor()->setRGB('FFFFFF');
-        $sheet->getStyle('A1:G1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('17365D');
-        $sheet->getStyle('A1:G1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('A1:H' . $this->totalRow)->getFont()->setName('Arial')->setSize(11)->getColor()->setRGB('263445');
+        $sheet->mergeCells('A1:H1');
+        $sheet->mergeCells('A2:H2');
+        $sheet->getStyle('A1:H1')->getFont()->setBold(true)->setSize(18)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle('A1:H1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('17365D');
+        $sheet->getStyle('A1:H1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
         $sheet->getRowDimension(1)->setRowHeight(32);
-        $sheet->getStyle('A2:G2')->getFont()->setSize(11)->getColor()->setRGB('64748B');
-        $sheet->getStyle('A2:G2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('A2:H2')->getFont()->setSize(11)->getColor()->setRGB('64748B');
+        $sheet->getStyle('A2:H2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
         $sheet->getRowDimension(2)->setRowHeight(22);
-        $sheet->getStyle('A3:G3')->getFont()->setBold(true)->setSize(12)->getColor()->setRGB('FFFFFF');
-        $sheet->getStyle('A3:G3')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('17365D');
-        $sheet->getStyle('A3:G3')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        $sheet->getStyle('A3:H3')->getFont()->setBold(true)->setSize(12)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle('A3:H3')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('17365D');
+        $sheet->getStyle('A3:H3')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
         $sheet->getRowDimension(3)->setRowHeight(22);
         $sheet->getStyle('D4:E' . $this->totalRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
         foreach ($this->groupRows as $row) {
-            $sheet->mergeCells('A' . $row . ':G' . $row);
-            $sheet->getStyle('A' . $row . ':G' . $row)->getFont()->setBold(true)->getColor()->setRGB('17365D');
-            $sheet->getStyle('A' . $row . ':G' . $row)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('EAF1F8');
+            $sheet->mergeCells('A' . $row . ':H' . $row);
+            $sheet->getStyle('A' . $row . ':H' . $row)->getFont()->setBold(true)->getColor()->setRGB('17365D');
+            $sheet->getStyle('A' . $row . ':H' . $row)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('EAF1F8');
             $sheet->getRowDimension($row)->setRowHeight(21);
         }
 
         foreach ($this->subtotalRows as $row) {
             $sheet->mergeCells('A' . $row . ':C' . $row);
-            $sheet->getStyle('A' . $row . ':G' . $row)->getFont()->setBold(true)->getColor()->setRGB('176B67');
-            $sheet->getStyle('A' . $row . ':G' . $row)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F1F8F7');
+            $sheet->getStyle('A' . $row . ':H' . $row)->getFont()->setBold(true)->getColor()->setRGB('176B67');
+            $sheet->getStyle('A' . $row . ':H' . $row)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F1F8F7');
             $sheet->getStyle('A' . $row . ':C' . $row)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
             $sheet->getRowDimension($row)->setRowHeight(21);
         }
 
         $sheet->mergeCells('A' . $this->totalRow . ':C' . $this->totalRow);
-        $sheet->getStyle('A' . $this->totalRow . ':G' . $this->totalRow)->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
-        $sheet->getStyle('A' . $this->totalRow . ':G' . $this->totalRow)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('17365D');
+        $sheet->getStyle('A' . $this->totalRow . ':H' . $this->totalRow)->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle('A' . $this->totalRow . ':H' . $this->totalRow)->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('17365D');
         $sheet->getStyle('A' . $this->totalRow . ':C' . $this->totalRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
         $sheet->getRowDimension($this->totalRow)->setRowHeight(24);
         $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_LANDSCAPE);
