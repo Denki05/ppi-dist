@@ -32,54 +32,29 @@ class PiutangFakturTable extends Table
     }
 
     /**
-     * Kolom peran sales pada member (master_customer_other_addresses) yang ikut
-     * dicari oleh filter "User / Officer". Finance/management tidak perlu tahu
-     * nama itu tercatat sebagai SM, ASM, PIC, atau Officer.
+     * Jenis sales (parameter `role`) => kunci kolom member.
      */
-    private const USER_ROLE_COLUMNS = [
-        'member_officer',
+    private const SALES_FILTER_MAP = [
+        'sm' => 'member_sm',
+        'asm' => 'member_asm',
+        'ao' => 'member_officer',
     ];
 
     /**
-     * Daftar nama unik (sudah dinormalkan alias) dari semua peran sales.
+     * Cache nilai mentah per kolom sales selama satu request.
      */
-    public static function userOptions()
-    {
-        $columns = CustomerOtherAddress::salesColumnMap();
-        $names = collect();
-
-        foreach (self::USER_ROLE_COLUMNS as $columnKey) {
-            $column = $columns[$columnKey] ?? null;
-            if (!$column || !Schema::hasColumn('master_customer_other_addresses', $column)) {
-                continue;
-            }
-
-            $names = $names->merge(
-                DB::table('master_customer_other_addresses')
-                    ->whereNotNull($column)
-                    ->whereRaw("TRIM({$column}) <> ''")
-                    ->distinct()
-                    ->pluck($column)
-            );
-        }
-
-        return $names
-            ->map(function ($name) {
-                return self::displayOfficerName($name);
-            })
-            ->filter(function ($name) {
-                return $name !== '';
-            })
-            ->unique()
-            ->sort()
-            ->values();
-    }
+    private static $rawColumnCache = [];
 
     /**
      * Get query source of dataTable.
      *
+     * $applySales  false => abaikan pilihan Jenis/Nama (dipakai untuk menyusun
+     *              daftar opsi filter supaya pilihan lain tetap bisa muncul).
+     * $applySelected false => abaikan checklist baris (khusus export).
+     * $applyCustomer false => abaikan pilihan customer (dipakai untuk menyusun
+     *              ulang daftar opsi customer sesuai periode + sales aktif).
      */
-    private function query(Request $request)
+    private function query(Request $request, $applySales = true, $applySelected = true, $applyCustomer = true)
     {
         $model = Invoicing::where('finance_invoicing.status', 1)
             ->leftJoin('finance_payable_detail', 'finance_invoicing.id', '=', 'finance_payable_detail.invoice_id')
@@ -119,7 +94,15 @@ class PiutangFakturTable extends Table
                 ')
             )
             ->whereBetween('penjualan_so.so_date', [$request->startDate, $request->endDate])
-            ->where(function ($query) use ($request) {
+            ->where('penjualan_so.type_so', 'nonppn')
+            ->groupBy('finance_invoicing.code')
+            ->having('status_faktur', '=', 'UNPAID')
+            ->orderBy('customer_name')
+            ->orderBy('customer_kota')
+            ->orderBy('no_faktur');
+
+        if ($applyCustomer) {
+            $model->where(function ($query) use ($request) {
                 $customers = $request->customer;
                 if (is_string($customers)) {
                     $customers = explode(',', $customers);
@@ -128,16 +111,15 @@ class PiutangFakturTable extends Table
                 if (!empty($customers) && $customers !== 'all' && !in_array('all', (array) $customers, true)) {
                     $query->whereIn('master_customer_other_addresses.id', (array) $customers);
                 }
-            })
-            ->where('penjualan_so.type_so', 'nonppn')
-            ->groupBy('finance_invoicing.code')
-            ->having('status_faktur', '=', 'UNPAID')
-            ->orderBy('customer_name')
-            ->orderBy('customer_kota')
-            ->orderBy('no_faktur');
+            });
+        }
 
-        $this->applyUserFilters($model, $request);
-        $this->applySelectedFilter($model, $request);
+        if ($applySales) {
+            $this->applySalesFilters($model, $request);
+        }
+        if ($applySelected) {
+            $this->applySelectedFilter($model, $request);
+        }
 
         $rows = $model->get();
 
@@ -161,51 +143,151 @@ class PiutangFakturTable extends Table
     }
 
     /**
-     * Filter "User / Officer": nama yang dipilih (mis. "Ridwan") dicocokkan ke
-     * kolom officer pada member, termasuk semua varian alias (smjakarta001, dll).
+     * Filter jenis sales. Parameter `role` (sm|asm|ao) menentukan kolom yang
+     * difilter, `name` berisi nama tampilan yang dipilih (mis. "Ridwan",
+     * "Kantor"); dicocokkan kembali ke semua nilai mentah yang menampilkan
+     * nama tersebut (ridwan, smjakarta001, nia, ...).
      */
-    private function applyUserFilters($query, Request $request)
+    private function applySalesFilters($query, Request $request)
     {
-        $selected = $request->input('user');
-        if (is_string($selected)) {
-            $selected = explode(',', $selected);
-        }
-        $selected = array_values(array_filter(array_map(function ($value) {
-            return strtolower(trim((string) $value));
-        }, (array) $selected), function ($value) {
-            return $value !== '' && $value !== 'all';
-        }));
+        $role = strtolower(trim((string) $request->input('role', '')));
+        $columnKey = self::SALES_FILTER_MAP[$role] ?? null;
+        $column = $columnKey ? (CustomerOtherAddress::salesColumnMap()[$columnKey] ?? null) : null;
+        $selected = $this->selectedNames($request->input('name'));
 
-        if (empty($selected)) {
+        if (!$column || empty($selected)) {
             return;
+        }
+        if (!Schema::hasColumn('master_customer_other_addresses', $column)) {
+            return;
+        }
+
+        $query->whereIn(
+            DB::raw("LOWER(TRIM(master_customer_other_addresses.{$column}))"),
+            $this->rawVariants($column, $selected)
+        );
+    }
+
+    /**
+     * Nilai pilihan yang sudah dinormalkan; kosong berarti "All".
+     */
+    private function selectedNames($value)
+    {
+        if (is_string($value)) {
+            $value = explode(',', $value);
+        }
+
+        return array_values(array_unique(array_filter(array_map(function ($item) {
+            return strtolower(trim((string) $item));
+        }, (array) $value), function ($item) {
+            return $item !== '' && $item !== 'all';
+        })));
+    }
+
+    /**
+     * Semua nilai mentah pada $column yang tampil sebagai salah satu nama
+     * terpilih. Contoh: "Ridwan" => [ridwan, smjakarta001].
+     */
+    private function rawVariants($column, array $selectedLower)
+    {
+        if (!isset(self::$rawColumnCache[$column])) {
+            self::$rawColumnCache[$column] = DB::table('master_customer_other_addresses')
+                ->whereNotNull($column)
+                ->whereRaw("TRIM({$column}) <> ''")
+                ->distinct()
+                ->pluck($column);
         }
 
         $variants = [];
-        foreach (self::OFFICER_ALIASES as $variant => $displayName) {
-            if (in_array(strtolower($displayName), $selected, true)) {
-                $variants[] = $variant;
+        foreach (self::$rawColumnCache[$column] as $raw) {
+            $raw = trim((string) $raw);
+            if ($raw === '') {
+                continue;
+            }
+            if (in_array(strtolower(self::displayOfficerName($raw)), $selectedLower, true)) {
+                $variants[] = strtolower($raw);
             }
         }
-        $variants = array_values(array_unique(array_merge($variants, $selected)));
+
+        return array_values(array_unique(array_merge($variants, $selectedLower)));
+    }
+
+    /**
+     * Daftar nama per jenis sales (SM/AM, ASM, AO/PIC) yang masih punya baris
+     * report pada periode + customer terpilih, tanpa melihat pilihan sales
+     * aktif. Dipakai frontend untuk mengisi drop-down Nama sesuai Jenis.
+     */
+    private function roleOptions(Request $request)
+    {
+        $options = ['sm' => [], 'asm' => [], 'ao' => []];
+
+        $memberIds = $this->query($request, false, false)
+            ->pluck('member_id')
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($memberIds->isEmpty()) {
+            return $options;
+        }
 
         $columns = CustomerOtherAddress::salesColumnMap();
-        $searchColumns = [];
-        foreach (self::USER_ROLE_COLUMNS as $columnKey) {
+        $select = [];
+        foreach (self::SALES_FILTER_MAP as $role => $columnKey) {
             $column = $columns[$columnKey] ?? null;
             if ($column && Schema::hasColumn('master_customer_other_addresses', $column)) {
-                $searchColumns[] = "LOWER(TRIM(master_customer_other_addresses.{$column}))";
+                $select[$role] = $column;
             }
         }
 
-        if (empty($searchColumns)) {
-            return;
+        if (empty($select)) {
+            return $options;
         }
 
-        $query->where(function ($query) use ($searchColumns, $variants) {
-            foreach ($searchColumns as $column) {
-                $query->orWhereIn(DB::raw($column), $variants);
+        $records = DB::table('master_customer_other_addresses')
+            ->whereIn('id', $memberIds->all())
+            ->get(array_values($select));
+
+        foreach ($records as $record) {
+            foreach ($select as $role => $column) {
+                $name = self::displayOfficerName($record->{$column});
+                if ($name !== '') {
+                    $options[$role][] = $name;
+                }
             }
-        });
+        }
+
+        foreach ($options as $role => $names) {
+            $names = array_values(array_unique($names));
+            sort($names, SORT_NATURAL | SORT_FLAG_CASE);
+            $options[$role] = $names;
+        }
+
+        return $options;
+    }
+
+    /**
+     * Daftar customer (alamat) yang punya baris report pada periode + filter
+     * sales aktif, tanpa melihat pilihan customer saat ini. Dipakai frontend
+     * untuk menyusun ulang dropdown customer agar selalu berisi customer yang
+     * memang ada datanya pada rentang tanggal terpilih.
+     */
+    private function customerOptions(Request $request)
+    {
+        return $this->query($request, true, false, false)
+            ->map(function ($row) {
+                return [
+                    'id' => (string) $row->member_id,
+                    'name' => trim((string) $row->customer_name),
+                    'text_kota' => trim((string) $row->customer_kota),
+                ];
+            })
+            ->unique('id')
+            ->sortBy(function ($customer) {
+                return mb_strtolower($customer['name'] . ' ' . $customer['text_kota']);
+            })
+            ->values()
+            ->all();
     }
 
     /**
@@ -384,6 +466,8 @@ class PiutangFakturTable extends Table
             'recordsFiltered' => $recordsFiltered,
             'data' => $pages[$pageIndex],
             'summary' => $summary,
+            'filterOptions' => $this->roleOptions($request),
+            'customerOptions' => $this->customerOptions($request),
             'paging' => [
                 'page' => $pageIndex,
                 'pages' => count($pages),
