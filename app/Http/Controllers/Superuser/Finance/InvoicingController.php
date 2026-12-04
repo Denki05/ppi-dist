@@ -1101,6 +1101,7 @@ class InvoicingController extends Controller
         $customer = CustomerOtherAddress::get();
         $data = [
             'customer' => $customer,
+            'userOptions' => PiutangFakturTable::userOptions(),
             'periode_from' => Carbon::now()->startOfMonth()->toDateString(),
             'periode_to' => Carbon::now()->toDateString(),
         ];

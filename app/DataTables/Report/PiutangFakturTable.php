@@ -4,6 +4,7 @@ namespace App\DataTables\Report;
 
 use App\DataTables\Table;
 use App\Entities\Finance\Invoicing;
+use App\Entities\Master\CustomerOtherAddress;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -11,6 +12,69 @@ use DB;
 
 class PiutangFakturTable extends Table
 {
+    private const OFFICER_ALIASES = [
+        'eric' => 'Erick',
+        'erick' => 'Erick',
+        'mala' => 'Kumala',
+        'kumala' => 'Kumala',
+        'smjakarta001' => 'Ridwan',
+        'ridwan' => 'Ridwan',
+        'nia' => 'Kantor',
+        'kantor' => 'Kantor',
+    ];
+
+    public static function displayOfficerName($officer)
+    {
+        $officer = trim((string) $officer);
+        $key = strtolower($officer);
+
+        return self::OFFICER_ALIASES[$key] ?? $officer;
+    }
+
+    /**
+     * Kolom peran sales pada member (master_customer_other_addresses) yang ikut
+     * dicari oleh filter "User / Officer". Finance/management tidak perlu tahu
+     * nama itu tercatat sebagai SM, ASM, PIC, atau Officer.
+     */
+    private const USER_ROLE_COLUMNS = [
+        'member_officer',
+    ];
+
+    /**
+     * Daftar nama unik (sudah dinormalkan alias) dari semua peran sales.
+     */
+    public static function userOptions()
+    {
+        $columns = CustomerOtherAddress::salesColumnMap();
+        $names = collect();
+
+        foreach (self::USER_ROLE_COLUMNS as $columnKey) {
+            $column = $columns[$columnKey] ?? null;
+            if (!$column || !Schema::hasColumn('master_customer_other_addresses', $column)) {
+                continue;
+            }
+
+            $names = $names->merge(
+                DB::table('master_customer_other_addresses')
+                    ->whereNotNull($column)
+                    ->whereRaw("TRIM({$column}) <> ''")
+                    ->distinct()
+                    ->pluck($column)
+            );
+        }
+
+        return $names
+            ->map(function ($name) {
+                return self::displayOfficerName($name);
+            })
+            ->filter(function ($name) {
+                return $name !== '';
+            })
+            ->unique()
+            ->sort()
+            ->values();
+    }
+
     /**
      * Get query source of dataTable.
      *
@@ -34,6 +98,7 @@ class PiutangFakturTable extends Table
                     ? 'master_customer_other_addresses.officer AS officer'
                     : DB::raw("'' AS officer"),
                 'finance_invoicing.code AS no_faktur',
+                DB::raw('MIN(master_customer_other_addresses.id) AS member_id'),
                 DB::raw('
                     CASE
                         WHEN (penjualan_do_details.grand_total_idr = 
@@ -69,13 +134,127 @@ class PiutangFakturTable extends Table
             ->having('status_faktur', '=', 'UNPAID')
             ->orderBy('customer_name')
             ->orderBy('customer_kota')
-            ->orderBy('no_faktur')
-            ->get();
+            ->orderBy('no_faktur');
 
-        // dd($model);
-        return $model;
+        $this->applyUserFilters($model, $request);
+        $this->applySelectedFilter($model, $request);
+
+        $rows = $model->get();
+
+        // Data officer diambil dari member (store) yang dipakai faktur.
+        // Kolom member di query bisa terpengaruh GROUP BY, jadi ambil langsung
+        // per member_id agar nilainya pasti milik member faktur itu.
+        $officerColumn = CustomerOtherAddress::salesColumnMap()['member_officer'] ?? null;
+        $members = !$officerColumn
+            ? collect()
+            : DB::table('master_customer_other_addresses')
+                ->whereIn('id', $rows->pluck('member_id')->filter()->unique()->all())
+                ->get(['id', $officerColumn])
+                ->keyBy('id');
+
+        foreach ($rows as $row) {
+            $member = $members->get($row->member_id);
+            $row->officer = $member ? $member->{$officerColumn} : $row->officer;
+        }
+
+        return $rows;
     }
-    
+
+    /**
+     * Filter "User / Officer": nama yang dipilih (mis. "Ridwan") dicocokkan ke
+     * kolom officer pada member, termasuk semua varian alias (smjakarta001, dll).
+     */
+    private function applyUserFilters($query, Request $request)
+    {
+        $selected = $request->input('user');
+        if (is_string($selected)) {
+            $selected = explode(',', $selected);
+        }
+        $selected = array_values(array_filter(array_map(function ($value) {
+            return strtolower(trim((string) $value));
+        }, (array) $selected), function ($value) {
+            return $value !== '' && $value !== 'all';
+        }));
+
+        if (empty($selected)) {
+            return;
+        }
+
+        $variants = [];
+        foreach (self::OFFICER_ALIASES as $variant => $displayName) {
+            if (in_array(strtolower($displayName), $selected, true)) {
+                $variants[] = $variant;
+            }
+        }
+        $variants = array_values(array_unique(array_merge($variants, $selected)));
+
+        $columns = CustomerOtherAddress::salesColumnMap();
+        $searchColumns = [];
+        foreach (self::USER_ROLE_COLUMNS as $columnKey) {
+            $column = $columns[$columnKey] ?? null;
+            if ($column && Schema::hasColumn('master_customer_other_addresses', $column)) {
+                $searchColumns[] = "LOWER(TRIM(master_customer_other_addresses.{$column}))";
+            }
+        }
+
+        if (empty($searchColumns)) {
+            return;
+        }
+
+        $query->where(function ($query) use ($searchColumns, $variants) {
+            foreach ($searchColumns as $column) {
+                $query->orWhereIn(DB::raw($column), $variants);
+            }
+        });
+    }
+
+    /**
+     * Baris terpilih (checklist) dari datatable: "no_faktur|member_id".
+     * Kosong berarti semua baris sesuai filter.
+     */
+    private function selectedKeys(Request $request)
+    {
+        $selected = $request->input('selected');
+        if (is_string($selected)) {
+            $selected = explode(',', $selected);
+        }
+
+        return array_values(array_filter(array_map('trim', (array) $selected)));
+    }
+
+    private function applySelectedFilter($query, Request $request)
+    {
+        $keys = $this->selectedKeys($request);
+        if (empty($keys)) {
+            return;
+        }
+
+        $pairs = [];
+        foreach ($keys as $key) {
+            $parts = explode('|', $key);
+            if (($parts[0] ?? '') === '') {
+                continue;
+            }
+            $pairs[] = [$parts[0], $parts[1] ?? null];
+        }
+
+        if (empty($pairs)) {
+            return;
+        }
+
+        $query->where(function ($query) use ($pairs) {
+            foreach ($pairs as $pair) {
+                list($code, $memberId) = $pair;
+
+                $query->orWhere(function ($query) use ($code, $memberId) {
+                    $query->where('finance_invoicing.code', $code);
+                    if ($memberId !== null && $memberId !== '') {
+                        $query->where('master_customer_other_addresses.id', $memberId);
+                    }
+                });
+            }
+        });
+    }
 
     public function exportRows(Request $request)
     {
@@ -97,70 +276,137 @@ class PiutangFakturTable extends Table
                 'debt' => $debt,
                 'tempo' => $dueDate ? $dueDate->diffInDays($endDate, false) . ' Hari' : 'N/A',
                 'status' => $model->status_faktur,
+                'officer' => self::displayOfficerName($model->officer) ?: '-',
             ];
         })->values();
     }
 
     /**
      * Build DataTable class.
+     *
+     * Respons dibangun manual, bukan lewat engine collection yajra, karena
+     * DataProcessor::flatten() meratakan setiap baris menjadi array tanpa nama
+     * kolom. Akibatnya DataTables melaporkan "Requested unknown parameter".
      */
     public function build(Request $request)
     {
-        $table = Table::of($this->query($request));
+        // Query sudah di-groupBy, jadi sorting & paging dilakukan di collection
+        // agar tidak mengubah agregat (SUM pembayaran) per faktur.
+        $rows = $this->query($request)->map(function ($model) use ($request) {
+            $tanggalBuat = Carbon::parse($model->tanggal_faktur);
+            $tempoLimit = (int) $model->tempo_limit;
+            $nilaiFaktur = (float) $model->nilai_faktur;
 
-        $table->addIndexColumn();
-
-        $table->addColumn('account_customer', function (Invoicing $model) {
-            return $model->customer_name . ' ' . $model->customer_kota;
-        });
-
-        $table->editColumn('tanggal_faktur', function (Invoicing $model) {
             return [
-            'display' => Carbon::parse($model->tanggal_faktur)->format('d-m-Y'),
-            'timestamp' => $model->created_at
+                'row_key' => $model->no_faktur . '|' . $model->member_id,
+                'account_customer' => trim($model->customer_name . ' ' . $model->customer_kota),
+                'no_faktur' => $model->no_faktur,
+                'tanggal_faktur' => $tanggalBuat->format('d-m-Y'),
+                'jatuh_tempo' => $tempoLimit > 0
+                    ? $tanggalBuat->copy()->addDays($tempoLimit)->format('d-m-Y')
+                    : 'N/A',
+                'nilai_faktur' => $nilaiFaktur,
+                'hutang_asing' => $nilaiFaktur - (float) $model->pembayaran,
+                'diff_days' => $tempoLimit > 0
+                    ? $tanggalBuat->copy()->addDays($tempoLimit)->diffInDays(Carbon::parse($request->endDate), false) . ' Hari'
+                    : 'N/A',
+                'status_faktur' => $model->status_faktur,
+                'officer' => self::displayOfficerName($model->officer) ?: '-',
             ];
-        });
+        })->values();
 
-        $table->addColumn('jatuh_tempo', function (Invoicing $model) {
-            // Calculate due date based on tanggal_buat and tempo_limit
-            $tanggalBuat = Carbon::parse($model->tanggal_faktur);
-            $tempoLimit = $model->tempo_limit;  // Assuming tempo_limit is in days
+        $recordsTotal = $rows->count();
 
-            if ($tempoLimit > 0) {
-                $jatuhTempo = $tanggalBuat->addDays($tempoLimit);
-                return $jatuhTempo->format('d-m-Y');
-            } else {
-                return 'N/A';  // Handle cases where tempo_limit is 0 or negative
+        $search = mb_strtolower(trim((string) $request->input('search.value', '')));
+        if ($search !== '') {
+            $rows = $rows->filter(function ($row) use ($search) {
+                foreach (['account_customer', 'no_faktur', 'tanggal_faktur', 'jatuh_tempo', 'status_faktur', 'officer', 'diff_days'] as $field) {
+                    if (mb_strpos(mb_strtolower((string) $row[$field]), $search) !== false) {
+                        return true;
+                    }
+                }
+
+                return false;
+            })->values();
+        }
+
+        $recordsFiltered = $rows->count();
+
+        // Total keseluruhan dihitung dari semua baris terfilter (bukan hanya
+        // halaman aktif) agar footer tabel tidak berubah saat pindah halaman.
+        $summary = [
+            'nilai_faktur' => (float) $rows->sum('nilai_faktur'),
+            'hutang_asing' => (float) $rows->sum('hutang_asing'),
+        ];
+
+        $sortable = ['account_customer', 'no_faktur', 'tanggal_faktur', 'jatuh_tempo', 'nilai_faktur', 'hutang_asing', 'diff_days', 'status_faktur', 'officer'];
+        $orderColumn = (int) $request->input('order.0.column', -1);
+        $orderField = $request->input("columns.{$orderColumn}.data");
+        $orderDir = strtolower((string) $request->input('order.0.dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+        if ($orderColumn >= 0 && in_array($orderField, $sortable, true)) {
+            $rows = $rows->sortBy(function ($row) use ($orderField) {
+                return $this->sortValue($row[$orderField]);
+            }, SORT_REGULAR, $orderDir === 'desc')->values();
+        }
+
+        // Paging per grup customer: batas halaman hanya di antara customer,
+        // sehingga satu customer tidak pernah terbelah dan subtotalnya utuh.
+        // Halaman diisi grup utuh sampai mendekati target; grup yang lebih
+        // besar dari target menempati halaman sendiri.
+        $targetSize = (int) $request->input('length', 10);
+        if ($targetSize < 1) {
+            $targetSize = 10;
+        }
+
+        $pages = [];
+        $currentRows = [];
+        foreach ($rows->groupBy('account_customer') as $groupRows) {
+            $groupRows = $groupRows->values();
+
+            if (!empty($currentRows) && count($currentRows) + $groupRows->count() > $targetSize) {
+                $pages[] = $currentRows;
+                $currentRows = [];
             }
-        });
 
-        $table->addColumn('nilai_faktur', function (Invoicing $model) {
-            return $model->nilai_faktur;
-        });
+            $currentRows = array_merge($currentRows, $groupRows->all());
+        }
+        if (!empty($currentRows) || empty($pages)) {
+            $pages[] = $currentRows;
+        }
 
-        $table->addColumn('hutang_asing', function (Invoicing $model) {
-            return $model->nilai_faktur - $model->pembayaran;
-        });
+        $pageIndex = max(0, (int) $request->input('page', 0));
+        $pageIndex = min($pageIndex, count($pages) - 1);
 
-        $table->addColumn('diff_days', function (Invoicing $model) use ($request) {
-            // Calculate the difference in days between jatuh_tempo and request->endDate
-            $tanggalBuat = Carbon::parse($model->tanggal_faktur);
-            $tempoLimit = $model->tempo_limit;
-        
-            if ($tempoLimit > 0) {
-                $jatuhTempo = $tanggalBuat->addDays($tempoLimit);
-                $endDate = Carbon::parse($request->endDate);
-        
-                // Calculate the difference in days
-                $diffDays = $jatuhTempo->diffInDays($endDate, false); // false for signed difference
-        
-                return $diffDays. ' Hari';
-            } else {
-                return 'N/A';  // Handle cases where tempo_limit is 0 or negative
-            }
-        });
-        
-        return $table->make(true);
+        return response()->json([
+            'draw' => (int) $request->input('draw', 0),
+            'recordsTotal' => $recordsTotal,
+            'recordsFiltered' => $recordsFiltered,
+            'data' => $pages[$pageIndex],
+            'summary' => $summary,
+            'paging' => [
+                'page' => $pageIndex,
+                'pages' => count($pages),
+                'total' => $recordsFiltered,
+            ],
+        ]);
+    }
+
+    /**
+     * Nilai pembanding untuk sorting: angka, tanggal dd-mm-Y, atau teks.
+     */
+    private function sortValue($value)
+    {
+        if (is_numeric($value)) {
+            return (float) $value;
+        }
+
+        $value = (string) $value;
+        if (preg_match('/^\d{2}-\d{2}-\d{4}$/', $value)) {
+            return Carbon::createFromFormat('d-m-Y', $value)->timestamp;
+        }
+
+        return mb_strtolower($value);
     }
 
 }

@@ -24,12 +24,13 @@
     <div class="period">Periode: {{ \Carbon\Carbon::parse($startDate)->format('d-m-Y') }} – {{ \Carbon\Carbon::parse($endDate)->format('d-m-Y') }}</div>
     <table>
         <colgroup>
+            <col style="width: 11%">
             <col style="width: 12%">
-            <col style="width: 14%">
-            <col style="width: 14%">
-            <col style="width: 17%">
-            <col style="width: 18%">
-            <col style="width: 13%">
+            <col style="width: 12%">
+            <col style="width: 15%">
+            <col style="width: 16%">
+            <col style="width: 11%">
+            <col style="width: 11%">
             <col style="width: 12%">
         </colgroup>
         <thead>
@@ -41,6 +42,7 @@
                 <th class="number">Hutang (Asing)</th>
                 <th class="center">Tempo</th>
                 <th class="center">Status</th>
+                <th class="center">Officer</th>
             </tr>
         </thead>
         <tbody>
@@ -52,7 +54,7 @@
                 @php($grandAmount += $customerAmount)
                 @php($grandDebt += $customerDebt)
                 <tr class="customer">
-                    <td colspan="7">{{ $customer }}</td>
+                    <td colspan="8">{{ $customer }}</td>
                 </tr>
                 @foreach ($customerRows as $row)
                     <tr class="detail">
@@ -63,20 +65,21 @@
                         <td class="number">{{ number_format($row['debt'], 2, ',', '.') }}</td>
                         <td class="center">{{ $row['tempo'] }}</td>
                         <td class="center">{{ $row['status'] }}</td>
+                        <td class="center">{{ $row['officer'] }}</td>
                     </tr>
                 @endforeach
                 <tr class="subtotal">
                     <td colspan="3" class="subtotal-label">Total Customer</td>
                     <td class="number">{{ number_format($customerAmount, 2, ',', '.') }}</td>
                     <td class="number">{{ number_format($customerDebt, 2, ',', '.') }}</td>
-                    <td colspan="2"></td>
+                    <td colspan="3"></td>
                 </tr>
             @endforeach
             <tr class="grand-total">
                 <td colspan="3" class="grand-total-label">TOTAL KESELURUHAN</td>
                 <td class="number">{{ number_format($grandAmount, 2, ',', '.') }}</td>
                 <td class="number">{{ number_format($grandDebt, 2, ',', '.') }}</td>
-                <td colspan="2"></td>
+                <td colspan="3"></td>
             </tr>
         </tbody>
     </table>
