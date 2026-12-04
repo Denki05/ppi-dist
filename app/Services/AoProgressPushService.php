@@ -16,6 +16,37 @@ use Illuminate\Support\Facades\Log;
  */
 class AoProgressPushService
 {
+    /**
+     * Proforma dicabut/dikembalikan admin: SO asal AO harus kembali ke
+     * AWAL PERLU REVISI (3) dan AO diberi event REVISI, supaya order di AO
+     * pindah dari Submit ke Draft bertanda revisi. Dipanggil SETELAH commit.
+     * Aman dipanggil untuk SO non-AO / yang sudah lewat tahap proforma (no-op).
+     */
+    public static function reopenForRevision($salesOrder, $note)
+    {
+        try {
+            if (!$salesOrder
+                || !\Illuminate\Support\Facades\Schema::hasColumn('penjualan_so', 'ao_order_number')
+                || trim((string) $salesOrder->ao_order_number) === ''
+                || !in_array((int) $salesOrder->status, [1, 2, 3], true)) {
+                return false;
+            }
+            if ((int) $salesOrder->status !== 3) {
+                $salesOrder->status = 3;
+                $salesOrder->save();
+            }
+            $salesOrder->refresh();
+            self::push($salesOrder, 'REVISI', [
+                'ao_order_number' => $salesOrder->ao_order_number,
+                'note' => $note,
+            ]);
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('reopenForRevision gagal (diabaikan)', ['so' => $salesOrder->so_code ?? null, 'error' => $e->getMessage()]);
+            return false;
+        }
+    }
+
     public static function push($salesOrder, $event, array $extra = [])
     {
         $url = config('services.ao_callback.url');
