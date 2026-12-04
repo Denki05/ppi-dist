@@ -2,8 +2,7 @@
 
 @section('content')
 <nav class="breadcrumb bg-white push">
-  <span class="breadcrumb-item">Laporan</span>
-  <span class="breadcrumb-item">Finance</span>
+  <span class="breadcrumb-item">Report</span>
   <span class="breadcrumb-item active">Piutang Faktur</span>
 </nav>
 @if(session('error') || session('success'))
@@ -26,13 +25,13 @@
               <label class="col-md-2 col-form-label text-left" for="period">Period From :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="periode_from" id="periode_from" value="{{ date('Y-m-01') }}">
+                  <input type="date" class="form-control form-control" name="periode_from" id="periode_from" value="{{ $periode_from }}">
                 </div>
               </div>
               <label class="col-md-2 col-form-label text-left" for="product">Period To :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="periode_to" id="periode_to" value="{{ date('Y-m-d') }}">
+                  <input type="date" class="form-control form-control" name="periode_to" id="periode_to" value="{{ $periode_to }}">
                 </div>
               </div>
             </div>
@@ -122,6 +121,7 @@
 <script type="text/javascript">
     $(document).ready(function() {
         $('.js-select2').select2();
+        $('#customer').val(['all']).trigger('change');
 
         let startDate = $('#periode_from').val();
         let endDate = $('#periode_to').val();
@@ -129,12 +129,28 @@
         let datatableUrl = '{{ route('superuser.finance.invoicing.json2') }}';
         let firstDatatableUrl = datatableUrl + '?startDate=' + startDate + '&endDate=' + endDate +
           '&customer=all';
+        let pdfExportUrl = '{{ route('superuser.finance.invoicing.exportPiutangFakturPdf') }}';
+        let excelExportUrl = '{{ route('superuser.finance.invoicing.exportPiutangFakturExcel') }}';
 
-        const rupiah = $.fn.dataTable.render.number('.', ',', 2, 'Rp. ').display;
+        function exportUrl(url) {
+            var customers = $('#customer').val();
+            var selectedCustomers = customers && customers.length ? customers.join(',') : 'all';
+            return url + '?startDate=' + encodeURIComponent($('#periode_from').val()) +
+                '&endDate=' + encodeURIComponent($('#periode_to').val()) +
+                '&customer=' + encodeURIComponent(selectedCustomers);
+        }
+
+        function formatRupiah(value) {
+            return new Intl.NumberFormat('id-ID', {
+                style: 'currency',
+                currency: 'IDR',
+                maximumFractionDigits: 0
+            }).format(Number(value) || 0);
+        }
 
         var datatable = $('#datatables').DataTable({
             processing: true,
-            serverSide: false,
+            serverSide: true,
             ajax: {
                 "url": firstDatatableUrl,
                 "dataType": "json",
@@ -146,7 +162,6 @@
             columns: [
                 { data: 'account_customer' },
                 { data: 'no_faktur' },
-                
                 {
                     data: 'tanggal_faktur',
                     render: {
@@ -156,47 +171,45 @@
                 },
                 { data: 'jatuh_tempo' },
                 {
-                  data: 'nilai_faktur',
-                  searchable: false,
-                  render: {
-                    display: function (data) {
-                      return $.fn.dataTable.render
-                        .number('.', ',', 2, 'Rp. ')
-                        .display(data);
-                    },
-                    export: function (data) {
-                      return parseFloat(data) || 0;
-                    },
-                    sort: function (data) {
-                      return parseFloat(data) || 0;
+                    data: 'nilai_faktur',
+                    render: function(data, type) {
+                        return type === 'display' ? formatRupiah(data) : data;
                     }
-                  }
                 },
                 {
-                  data: 'hutang_asing',
-                  searchable: false,
-                  render: {
-                    display: function (data) {
-                      return $.fn.dataTable.render
-                        .number('.', ',', 2, 'Rp. ')
-                        .display(data);
-                    },
-                    export: function (data) {
-                      return parseFloat(data) || 0;
-                    },
-                    sort: function (data) {
-                      return parseFloat(data) || 0;
+                    data: 'hutang_asing',
+                    render: function(data, type) {
+                        return type === 'display' ? formatRupiah(data) : data;
                     }
-                  }
                 },
                 { data: 'diff_days' },
                 { data: 'status_faktur' },
                 { data: 'officer' },
             ],
             order: [[0, 'asc'], [1, 'asc']],
+            dom: "<'row'<'col-sm-2'l><'col-sm-7 text-left'B><'col-sm-3'f>>" +
+                "<'row'<'col-sm-12'tr>>" +
+                "<'row'<'col-sm-5'i><'col-sm-7'p>>",
+            buttons: [
+                {
+                    text: '<i class="fa fa-file-excel-o"></i>',
+                    titleAttr: 'Export Excel',
+                    action: function() {
+                        window.location.href = exportUrl(excelExportUrl);
+                    }
+                },
+                {
+                    text: '<i class="fa fa-file-pdf-o"></i>',
+                    titleAttr: 'Export PDF',
+                    action: function() {
+                        window.location.href = exportUrl(pdfExportUrl);
+                    }
+                }
+            ],
             rowGroup: {
                 dataSrc: 'account_customer',
                 startRender: function(rows, group) {
+                    // Safely calculate totals for each group
                     var totalNilaiFaktur = rows
                         .data()
                         .pluck('nilai_faktur')
@@ -211,200 +224,39 @@
                             return a + (parseFloat(b) || 0); 
                         }, 0);
 
+                    // Create the group header row with totals
                     return $('<tr/>')
-                      .append('<td style="font-weight:bold; background-color: #bfbfbf;">' + group + '</td>')
-                      .append('<td colspan="2" style="background-color: #bfbfbf;"></td>')
-                      .append(`<td style="font-weight:bold; background:#bfbfbf;">${rupiah(totalNilaiFaktur)}</td>`)
-                      .append(`<td style="font-weight:bold; background:#bfbfbf;">${rupiah(totalHutangAsing)}</td>`)
-                      .append('<td colspan="4" style="background-color: #bfbfbf;"></td>');
+                        .append('<td style="font-weight:bold; background-color: #bfbfbf;">' + group + '</td>') // Group header in `account_customer` column
+                        .append('<td colspan="2" style="background-color: #bfbfbf;"></td>') // Empty cells for the remaining columns
+                        .append('<td style="font-weight:bold; background-color: #bfbfbf;">' + formatRupiah(totalNilaiFaktur) + '</td>') // Total for `nilai_faktur`
+                        .append('<td style="font-weight:bold; background-color: #bfbfbf;">' + formatRupiah(totalHutangAsing) + '</td>') // Total for `hutang_asing`
+                        .append('<td colspan="3" style="background-color: #bfbfbf;"></td>'); // Empty cells for the remaining columns
                 }
             },
             columnDefs: [
                 {
-                    targets: 0,
-                    visible: false
+                    targets: 0, // The `account_customer` column (index 0)
+                    visible: false // Hide the column
                 }
-            ],
-            dom: "<'row'<'col-sm-2'l><'col-sm-7 text-left'B><'col-sm-3'f>>" +
-                "<'row'<'col-sm-12'tr>>" +
-                "<'row'<'col-sm-5'i><'col-sm-7'p>>",
-            buttons: [
-                {
-                  extend: 'excel',
-                  text: '<i class="fa fa-file-excel-o"></i>',
-                  title: 'Piutang Faktur',
-                  exportOptions: {
-                    orthogonal: 'export', // ⭐ INI KUNCINYA
-                    modifier: {
-                      page: 'all'
-                    }
-                  },
-                  customize: function (xlsx) {
-                    var sheet  = xlsx.xl.worksheets['sheet1.xml'];
-                    var styles = xlsx.xl['styles.xml'];
-
-                    // 1. Hilangkan underline
-                    $('fonts font u', styles).remove();
-
-                    // 2. Header BOLD
-                    var fonts = $('fonts', styles);
-                    fonts.append('<font><b/></font>');
-                    var boldFontId = $('font', fonts).length - 1;
-
-                    var cellXfs = $('cellXfs', styles);
-                    cellXfs.append(`<xf fontId="${boldFontId}" xfId="0" applyFont="1"/>`);
-                    var headerStyleIndex = $('xf', cellXfs).length - 1;
-
-                    $('row[r="2"] c', sheet).attr('s', headerStyleIndex);
-
-                    // 3. Format Rupiah numeric
-                    var numFmtId = 164;
-                    $('numFmts', styles).append(
-                      `<numFmt numFmtId="${numFmtId}" formatCode="[$Rp-421] #,##0.00"/>`
-                    );
-
-                    $('cellXfs', styles).append(
-                      `<xf numFmtId="${numFmtId}" fontId="0" xfId="0" applyNumberFormat="1"/>`
-                    );
-
-                    var rupiahStyleIndex = $('cellXfs xf', styles).length - 1;
-                    $('row c[r^="E"], row c[r^="F"]', sheet).attr('s', rupiahStyleIndex);
-                  }
-                },
-                {
-    extend: 'pdf',
-    text: '<i class="fa fa-file-pdf-o"></i>',
-    orientation: 'landscape',
-    title: 'Piutang Faktur',
-    exportOptions: {
-        modifier: { page: 'all' }
-    },
-    customize: function(doc) {
-        var tableBody = doc.content[1].table.body;
-
-        // Ambil jumlah kolom dari baris header (row index 0) secara dinamis
-        var colCount = tableBody[0].length;
-
-        // Set widths sesuai colCount yang sebenarnya
-        var widths = [];
-        for (var i = 0; i < colCount; i++) {
-            widths.push('*');
-        }
-        doc.content[1].table.widths = widths;
-
-        doc.pageMargins = [20, 20, 20, 20];
-
-        doc.styles.tableHeader = {
-            bold: true,
-            fontSize: 10,
-            color: 'white',
-            fillColor: '#343a40',
-            alignment: 'center'
-        };
-
-        doc.content[1].table.headerRows = 1;
-
-        // --- Helper parse & format Rupiah ---
-        function parseRupiah(str) {
-            if (!str) return 0;
-            return parseFloat(
-                String(str)
-                    .replace(/Rp\.\s*/g, '')
-                    .replace(/\./g, '')
-                    .replace(',', '.')
-            ) || 0;
-        }
-
-        function formatRupiah(num) {
-            return 'Rp. ' + num.toLocaleString('id-ID', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            });
-        }
-
-        // --- Hitung total, skip baris header (i=0) dan baris rowGroup ---
-        var totalNilaiFaktur = 0;
-        var totalHutangAsing = 0;
-
-        // Index kolom nilai_faktur & hutang_asing di hasil export (col-0 hidden)
-        // No.Faktur=0, Tgl=1, Jatuh Tempo=2, Nilai Faktur=3, Hutang=4, Tempo=5, Status=6
-        var idxNilai  = 4;
-        var idxHutang = 5;
-
-        for (var i = 1; i < tableBody.length; i++) {
-            var row = tableBody[i];
-
-            // Lewati baris rowGroup (jumlah sel < colCount atau sel pertama ada colspan)
-            if (!row || row.length < colCount || (row[0] && row[0].colSpan > 1)) {
-                continue;
-            }
-
-            totalNilaiFaktur += parseRupiah(row[idxNilai] ? row[idxNilai].text : 0);
-            totalHutangAsing += parseRupiah(row[idxHutang] ? row[idxHutang].text : 0);
-
-            // Center-align setiap sel data
-            for (var j = 0; j < row.length; j++) {
-                row[j].alignment = (j >= idxNilai) ? 'right' : 'left';
-                row[j].fontSize = 9;
-            }
-        }
-
-        // --- Baris TOTAL ---
-        var totalRow = [];
-
-        for (var k = 0; k < colCount; k++) {
-            if (k === 0) {
-                totalRow.push({
-                    text: 'TOTAL',
-                    bold: true,
-                    colSpan: idxNilai,
-                    alignment: 'right',
-                    fillColor: '#bfbfbf',
-                    fontSize: 9
-                });
-            } else if (k < idxNilai) {
-                totalRow.push({}); // placeholder colSpan
-            } else if (k === idxNilai) {
-                totalRow.push({
-                    text: formatRupiah(totalNilaiFaktur),
-                    bold: true,
-                    alignment: 'right',
-                    fillColor: '#bfbfbf',
-                    fontSize: 9
-                });
-            } else if (k === idxHutang) {
-                totalRow.push({
-                    text: formatRupiah(totalHutangAsing),
-                    bold: true,
-                    alignment: 'right',
-                    fillColor: '#bfbfbf',
-                    fontSize: 9
-                });
-            } else {
-                totalRow.push({ text: '', fillColor: '#bfbfbf' });
-            }
-        }
-
-        tableBody.push(totalRow);
-    }
-}
             ]
         });
+
 
         $('#btn-filter').on('click', function(e) {
           e.preventDefault();
 
+          // Update startDate and endDate values
           startDate = $('#periode_from').val();
           endDate = $('#periode_to').val();
           var customer = $('#customer').val();
 
+          // Update the DataTable URL with new filter values
           let newDatatableUrl = datatableUrl + '?startDate=' + startDate + '&endDate=' + endDate +
             '&customer=' + customer;
 
+          // Reload the DataTable with the new URL
           datatable.ajax.url(newDatatableUrl).load();
         });
-        
-        $("#customer").val("all").change();
     })
 </script>
 @endpush

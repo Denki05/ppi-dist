@@ -115,8 +115,15 @@ class PiutangFakturTable extends Table
             ')
         )
         ->whereBetween('penjualan_so.so_date', [$request->startDate, $request->endDate])
-        ->when($customer !== 'all', function ($q) use ($customer) {
-            $q->whereIn('master_customers.id', $customer);
+        ->where(function ($query) use ($request) {
+            $customers = $request->customer;
+            if (is_string($customers)) {
+                $customers = explode(',', $customers);
+            }
+
+            if (!empty($customers) && $customers !== 'all' && !in_array('all', (array) $customers, true)) {
+                $query->whereIn('master_customer_other_addresses.id', (array) $customers);
+            }
         })
         ->where('penjualan_so.type_so', 'nonppn')
         ->groupBy('finance_invoicing.id')
@@ -127,12 +134,37 @@ class PiutangFakturTable extends Table
             ')
             ->orderBy('master_customers.name', 'ASC') 
             ->orderBy('finance_invoicing.code', 'ASC')
+            ->orderBy('customer_name')
+            ->orderBy('customer_kota')
+            ->orderBy('no_faktur')
             ->get();
 
     return $model;
 }
 
-    
+    public function exportRows(Request $request)
+    {
+        return $this->query($request)->map(function ($model) use ($request) {
+            $invoiceDate = Carbon::parse($model->tanggal_faktur);
+            $dueDate = $model->tempo_limit > 0
+                ? $invoiceDate->copy()->addDays($model->tempo_limit)
+                : null;
+            $endDate = Carbon::parse($request->endDate);
+            $amount = (float) $model->nilai_faktur;
+            $debt = $amount - (float) $model->pembayaran;
+
+            return [
+                'customer' => trim($model->customer_name . ' ' . $model->customer_kota),
+                'invoice' => $model->no_faktur,
+                'invoice_date' => $invoiceDate->format('d-m-Y'),
+                'due_date' => $dueDate ? $dueDate->format('d-m-Y') : 'N/A',
+                'amount' => $amount,
+                'debt' => $debt,
+                'tempo' => $dueDate ? $dueDate->diffInDays($endDate, false) . ' Hari' : 'N/A',
+                'status' => $model->status_faktur,
+            ];
+        })->values();
+    }
 
     /**
      * Build DataTable class.
