@@ -34,6 +34,7 @@ Route::group(['as' => 'auth.', 'prefix' => '/auth', 'middleware' => 'authenctica
     Route::group(['as' => 'superuser.', 'prefix' => '/superuser'], function () {
         Route::get('/', 'Superuser\AuthenticationController@index')->name('index');
         Route::post('/login', 'Superuser\AuthenticationController@login')->name('login')->middleware('throttle:10,1');
+        Route::post('/login-location', 'Superuser\AuthenticationController@storeLoginLocation')->name('login-location');
         // Halaman SSO kandidat (signup + login Google, 1 tombol).
         Route::get('/sso', 'Superuser\SsoGoogleController@index')->name('sso');
         Route::get('/sso/google', 'Superuser\SsoGoogleController@redirect')->name('sso.redirect')->middleware('throttle:20,1');
@@ -44,6 +45,7 @@ Route::group(['as' => 'auth.', 'prefix' => '/auth', 'middleware' => 'authenctica
 // Portal pilih modul setelah login. Halaman ini tidak memakai guard modul TRS
 // supaya user yang hanya punya MIS/AO tetap bisa memilih modulnya.
 Route::group(['middleware' => ['superuser']], function () {
+    Route::get('/reports/management/login-gps', [\App\Http\Controllers\Superuser\Account\LoginGpsController::class, 'index'])->name('superuser.account.login_gps.index');
     Route::get('/portal/modules', [\App\Http\Controllers\Superuser\ModuleController::class, 'index'])->name('portal.modules');
     Route::get('/portal/modules/{module}', [\App\Http\Controllers\Superuser\ModuleController::class, 'go'])->name('portal.modules.go');
 

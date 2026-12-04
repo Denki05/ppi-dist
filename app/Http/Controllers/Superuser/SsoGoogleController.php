@@ -284,6 +284,14 @@ class SsoGoogleController extends Controller
         Auth::guard('superuser')->login($user, true);
         $request->session()->regenerate();
 
+        try {
+            $gpsRecorder = app(\App\Services\LoginGpsRecorder::class);
+            $gpsLocation = $gpsRecorder->consumePendingLocation($request);
+            $gpsRecorder->record($user, $request, 'google', $gpsLocation);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         Log::info('SSO Google login', [
             'user_id'  => $user->id,
             'username' => $user->username,

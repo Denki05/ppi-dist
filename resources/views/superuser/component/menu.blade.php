@@ -1583,13 +1583,16 @@ body.nz-audio-locked .nz-sound-warn {
                             'superuser.report.employee_performance.index',
                             'superuser.report.employee_performance_product.index',
                             'superuser.report.customer_type_brand_uv.index'
-                        ]))
+                        ]) || in_array($superuser->division ?? '', ['Management', 'Developer'], true) || strtolower((string) $superuser->username) === 'nia' || $superuser->hasAnyRole(['Developer', 'SuperAdmin', 'Admin']))
                         <li class="submenu submenu-md dropend">
                             <a class="dropdown-item dropdown-toggle" role="button" data-bs-toggle="dropdown"
                                 aria-expanded="false">
                                 <i class="fa-solid fa-file-import"></i> Management
                             </a>
                             <ul class="dropdown-menu">
+                                @if(in_array($superuser->division ?? '', ['Management', 'Developer'], true) || strtolower((string) $superuser->username) === 'nia' || $superuser->hasAnyRole(['Developer', 'SuperAdmin', 'Admin']))
+                                <li><a class="dropdown-item" href="{{ route('superuser.account.login_gps.index') }}"><i class="fa-solid fa-location-dot"></i> Login GPS</a></li>
+                                @endif
                                 @if($menuAccess->canSeeRoute($superuser, 'superuser.report.forecast_supplier.index'))
                                 <li><a class="dropdown-item" href="{{ route('superuser.report.forecast_supplier.index') }}">Forecasting Principle</a></li>
                                 @endif

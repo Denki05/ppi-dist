@@ -1106,6 +1106,10 @@ class SalesOrderProformaController extends Controller
 
             DB::commit();
 
+            if ($sales_order) {
+                \App\Services\AoProgressPushService::reopenForRevision($sales_order, 'Proforma dihapus admin sales. Silakan perbaiki lalu kirim revisi.');
+            }
+
             return response()->json([
                 'success' => true,
                 'message' => 'Proforma berhasil dihapus.'
@@ -1252,6 +1256,8 @@ class SalesOrderProformaController extends Controller
             $sales_order->save();
 
             DB::commit();
+
+            \App\Services\AoProgressPushService::reopenForRevision($sales_order, 'Proforma dikembalikan admin sales. Silakan perbaiki lalu kirim revisi.');
 
             return response()->json([
                 'success' => true,
