@@ -22,9 +22,10 @@
         gap: 14px;
     }
     .pf-field { flex: 0 0 auto; }
-    .pf-field-date { width: 160px; }
-    .pf-field-customer { width: 280px; }
-    .pf-field-user { width: 200px; }
+    .pf-field-range { width: 230px; }
+    .pf-field-customer { width: 270px; }
+    .pf-field-role { width: 150px; }
+    .pf-field-sales { width: 190px; }
     .pf-field label {
         display: block;
         margin-bottom: 6px;
@@ -36,17 +37,106 @@
         white-space: nowrap;
         color: #7b8a9b;
     }
-    .pf-field .form-control { height: 38px; }
+    .pf-field .form-control { height: 40px; }
     .pf-field .select2-container { width: 100% !important; }
-    .pf-field .select2-selection--multiple { min-height: 38px; border-color: #dbe4ee; }
+    .pf-field .select2-container--default .select2-selection--multiple { min-height: 40px; border-color: #dbe4ee; }
+    /* Tema plus-admin memberi padding form-control pada selection single,
+       sehingga teks satu baris terdorong ke luar kotak; netralkan. */
+    .pf-field .select2-container--default .select2-selection--single {
+        height: 40px;
+        padding: 0;
+        border-color: #dbe4ee;
+    }
+    .pf-field .select2-container--default .select2-selection--single .select2-selection__rendered {
+        line-height: 38px;
+        padding-left: 10px;
+        padding-right: 30px;
+    }
+    .pf-field .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 38px;
+        right: 6px;
+    }
     .pf-action { min-width: 132px; }
-    .pf-action .btn { height: 38px; border-radius: 8px; font-weight: 600; }
+    .pf-action .btn { height: 40px; border-radius: 8px; font-weight: 600; }
     .pf-hint {
         margin: 14px 0 0;
         font-size: 12px;
         color: #8a99a9;
     }
     .pf-hint i { color: #20a8d8; margin-right: 6px; }
+    /* flatpickr periode: dropdown tahun + pintasan cepat */
+    .fp-year-select {
+        margin-left: 6px;
+        border: 0;
+        background: transparent;
+        font-weight: 600;
+        font-size: inherit;
+        color: inherit;
+        cursor: pointer;
+    }
+    .flatpickr-current-month .numInputWrapper { display: none; }
+    .fp-shortcuts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px 10px 10px;
+        border-top: 1px solid #e7edf4;
+    }
+    .fp-shortcuts button {
+        flex: 1 1 auto;
+        border: 1px solid #dbe4ee;
+        background: #f7fafd;
+        color: #38536e;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 8px;
+        cursor: pointer;
+    }
+    .fp-shortcuts button:hover { background: #eaf2fb; border-color: #b9cde3; }
+    /* Indikator memuat: gif + teks, menggantikan tulisan "Processing..." */
+    .pf-table-wrap .dataTables_wrapper { position: relative; }
+    .pf-table-wrap div.dataTables_wrapper div.dataTables_processing {
+        position: absolute;
+        top: 42%;
+        left: 50%;
+        width: auto;
+        margin: 0;
+        transform: translate(-50%, -50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 16px 24px;
+        background: rgba(255, 255, 255, .94);
+        border: 1px solid #dbe4ee;
+        border-radius: 12px;
+        box-shadow: 0 10px 28px rgba(17, 38, 60, .16);
+        font-size: 12px;
+        font-weight: 600;
+        color: #4a6178;
+        z-index: 10;
+    }
+    .pf-table-wrap div.dataTables_wrapper div.dataTables_processing .pf-loading-gif { width: 42px; height: 42px; }
+    /* Selama data dirender, filter dikunci agar kriteria tidak berubah. */
+    .pf-filter.pf-busy { pointer-events: none; opacity: .6; }
+    /* Peringatan customer tidak ada pada periode terpilih. */
+    .pf-customer-warning {
+        display: none;
+        align-items: flex-start;
+        gap: 8px;
+        margin: 12px 20px 0;
+        padding: 9px 12px;
+        background: #fdecec;
+        border: 1px solid #f5c2c2;
+        border-radius: 8px;
+        color: #c0392b;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.45;
+    }
+    .pf-customer-warning.show { display: flex; }
+    .pf-customer-warning i { margin-top: 2px; }
 
     .pf-toolbar {
         display: flex;
@@ -80,6 +170,63 @@
         color: #e55353;
     }
     .pf-table-wrap { padding: 4px 20px 18px; overflow-x: auto; }
+    .pf-tbl-head { padding: 12px 20px 4px; margin-bottom: 0; }
+    .pf-tbl-head .dataTables_length { font-size: 12.5px; color: #6b7c8d; font-weight: 400; }
+    .pf-tbl-head .dataTables_length label { margin-bottom: 0; }
+    .pf-tbl-head .dataTables_length select {
+        display: inline-block;
+        width: auto;
+        height: 32px;
+        padding: 2px 26px 2px 8px;
+        margin: 0 4px;
+        border: 1px solid #dbe4ee;
+        border-radius: 6px;
+        font-size: 12.5px;
+        color: #2f3e4d;
+    }
+    .pf-tbl-head .dataTables_filter input {
+        height: 32px;
+        width: 220px;
+        margin-left: 6px;
+        padding: 2px 10px;
+        border: 1px solid #dbe4ee;
+        border-radius: 6px;
+        font-size: 12.5px;
+    }
+    .pf-pager {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 20px 14px;
+        border-top: 1px solid #f1f5fa;
+    }
+    .pf-pager-ctrl { display: flex; align-items: center; gap: 4px; }
+    .pf-pager-position {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #33475b;
+        min-width: 52px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+    .pf-page-btn {
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid #dbe4ee;
+        border-radius: 6px;
+        background: #fff;
+        color: #2b5f8f;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1;
+    }
+    .pf-page-btn:hover:not(:disabled) { background: #eef4fb; border-color: #c3d6ea; }
+    .pf-page-btn:disabled { opacity: .45; cursor: not-allowed; }
 
     .pf-table { margin-bottom: 0; }
     .pf-table thead th {
@@ -154,7 +301,7 @@
     .pf-table tfoot td.pf-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
     @media (max-width: 575px) {
-        .pf-field-date, .pf-field-customer, .pf-field-user, .pf-action { width: 100%; }
+        .pf-field-range, .pf-field-customer, .pf-field-role, .pf-field-sales, .pf-action { width: 100%; }
     }
 </style>
 @endpush
@@ -179,13 +326,11 @@
 @endif
     <div class="pf-card pf-filter">
       <div class="pf-filter-grid">
-        <div class="pf-field pf-field-date">
-          <label for="periode_from">Periode From</label>
-          <input type="date" class="form-control" name="periode_from" id="periode_from" value="{{ $periode_from }}">
-        </div>
-        <div class="pf-field pf-field-date">
-          <label for="periode_to">Periode To</label>
-          <input type="date" class="form-control" name="periode_to" id="periode_to" value="{{ $periode_to }}">
+        <div class="pf-field pf-field-range">
+          <label for="periode_range">Periode</label>
+          <input type="text" class="form-control" id="periode_range" placeholder="Pilih / ketik periode" title="Klik untuk pilih, atau ketik: 01-01-2024 to 04-12-2026" readonly>
+          <input type="hidden" name="periode_from" id="periode_from" value="{{ $periode_from }}">
+          <input type="hidden" name="periode_to" id="periode_to" value="{{ $periode_to }}">
         </div>
         <div class="pf-field pf-field-customer">
           <label for="customer">Customer</label>
@@ -196,13 +341,18 @@
             @endforeach
           </select>
         </div>
-        <div class="pf-field pf-field-user">
-          <label for="user">Officer</label>
-          <select class="js-select2 form-control" id="user" name="user" data-placeholder="Semua officer" multiple="multiple">
+        <div class="pf-field pf-field-role">
+          <label for="role">Type</label>
+          <select class="form-control" id="role" name="role" data-placeholder="Pilih jenis">
+            <option value="sm" selected>SM / AM</option>
+            <option value="asm">ASM</option>
+            <option value="ao">AO / PIC</option>
+          </select>
+        </div>
+        <div class="pf-field pf-field-sales">
+          <label for="sales_name">Nama</label>
+          <select class="js-select2 form-control" id="sales_name" name="name" data-placeholder="Semua" multiple="multiple">
             <option value="all">All</option>
-            @foreach ($userOptions as $name)
-              <option value="{{ $name }}">{{ $name }}</option>
-            @endforeach
           </select>
         </div>
         <div class="pf-action">
@@ -210,6 +360,10 @@
             Filter <i class="fa fa-search ml-5"></i>
           </a>
         </div>
+      </div>
+      <div class="pf-customer-warning" id="customer-warning" role="alert">
+        <i class="fa fa-exclamation-triangle"></i>
+        <span id="customer-warning-text"></span>
       </div>
     </div>
 
@@ -258,6 +412,16 @@
           </tfoot>
         </table>
       </div>
+      <div class="pf-pager">
+        <span id="pager-info" class="pf-selection-text"></span>
+        <div class="pf-pager-ctrl">
+          <button type="button" class="pf-page-btn" id="btn-first-page" title="Halaman pertama">&lt;&lt;</button>
+          <button type="button" class="pf-page-btn" id="btn-prev-page" title="Sebelumnya">&lt;</button>
+          <span id="pager-position" class="pf-pager-position">1/1</span>
+          <button type="button" class="pf-page-btn" id="btn-next-page" title="Berikutnya">&gt;</button>
+          <button type="button" class="pf-page-btn" id="btn-last-page" title="Halaman terakhir">&gt;&gt;</button>
+        </div>
+      </div>
     </div>
 </div>
 @endsection
@@ -265,16 +429,162 @@
 @include('superuser.asset.plugin.select2')
 @include('superuser.asset.plugin.swal2')
 @include('superuser.asset.plugin.datatables')
-@include('superuser.asset.plugin.daterangepicker')
+@include('superuser.asset.plugin.flatpickr')
 
 @push('scripts')
 <script type="text/javascript">
     $(document).ready(function() {
         $('.js-select2').select2();
+        // Hanya tiga opsi: tanpa kotak pencarian di dropdown.
+        $('#role').select2({ minimumResultsForSearch: Infinity });
         $('#customer').val(['all']).trigger('change');
-        ['#user'].forEach(function(selector) {
-            $(selector).val(['all']).trigger('change');
-        });
+        $('#sales_name').val(['all']).trigger('change');
+
+        // Satu input periode (flatpickr range); nilai Y-m-d disimpan ke input
+        // hidden agar query builder & export tidak berubah.
+        function syncPeriode(dates) {
+            if (!dates || !dates.length || !window.flatpickr) {
+                return;
+            }
+            $('#periode_from').val(flatpickr.formatDate(dates[0], 'Y-m-d'));
+            $('#periode_to').val(flatpickr.formatDate(dates[1] || dates[0], 'Y-m-d'));
+        }
+
+        var periodePicker = null;
+        if (window.flatpickr) {
+            // Dropdown tahun di header kalender. Flatpickr hanya menyediakan
+            // dropdown bulan; tahun berupa input kecil yang sulit ditemukan.
+            var tahunDropdownPlugin = function() {
+                return function(fp) {
+                    var syncYear = function() {
+                        var tahun = fp.yearElements && fp.yearElements[0]
+                            ? fp.yearElements[0].value
+                            : String(fp.currentYear);
+                        fp.calendarContainer.querySelectorAll('.fp-year-select').forEach(function(sel) {
+                            if (sel.value !== tahun) { sel.value = tahun; }
+                        });
+                    };
+                    return {
+                        onReady: function() {
+                            var cm = fp.calendarContainer.querySelector('.flatpickr-current-month');
+                            if (!cm) { return; }
+                            var wrap = cm.querySelector('.numInputWrapper');
+                            if (wrap) { wrap.style.display = 'none'; }
+                            var sel = document.createElement('select');
+                            sel.className = 'fp-year-select';
+                            var top = new Date().getFullYear() + 1;
+                            for (var y = top; y >= top - 16; y--) {
+                                var opt = document.createElement('option');
+                                opt.value = y;
+                                opt.textContent = y;
+                                sel.appendChild(opt);
+                            }
+                            sel.addEventListener('change', function(e) {
+                                fp.changeYear(parseInt(e.target.value, 10));
+                                syncYear();
+                            });
+                            cm.appendChild(sel);
+                            // Panah bulan memakai event mousedown; sinkronkan
+                            // nilai tahun setelah navigasi selesai.
+                            fp.monthNav.addEventListener('mousedown', function() {
+                                setTimeout(syncYear, 0);
+                            });
+                            fp._syncYear = syncYear;
+                            syncYear();
+                        }
+                    };
+                };
+            };
+
+            // Pintasan periode cepat di dalam kalender.
+            var pintasanPeriodePlugin = function() {
+                return function(fp) {
+                    return {
+                        onReady: function() {
+                            if (fp.calendarContainer.querySelector('.fp-shortcuts')) { return; }
+                            var today = new Date();
+                            today.setHours(0, 0, 0, 0);
+                            var hariIni = function() { return new Date(today); };
+                            var kurangiHari = function(n) {
+                                var d = new Date(today);
+                                d.setDate(d.getDate() - n);
+                                return d;
+                            };
+                            var awalBulan = function() {
+                                return new Date(today.getFullYear(), today.getMonth(), 1);
+                            };
+                            var awalTahun = function() {
+                                return new Date(today.getFullYear(), 0, 1);
+                            };
+                            var box = document.createElement('div');
+                            box.className = 'fp-shortcuts';
+                            [
+                                ['Hari ini', [hariIni(), hariIni()]],
+                                ['7 hari', [kurangiHari(6), hariIni()]],
+                                ['Bulan ini', [awalBulan(), hariIni()]],
+                                ['Tahun ini', [awalTahun(), hariIni()]]
+                            ].forEach(function(item) {
+                                var btn = document.createElement('button');
+                                btn.type = 'button';
+                                btn.textContent = item[0];
+                                btn.addEventListener('click', function() {
+                                    fp.setDate(item[1], true);
+                                    fp.close();
+                                });
+                                box.appendChild(btn);
+                            });
+                            fp.calendarContainer.appendChild(box);
+                        }
+                    };
+                };
+            };
+
+            periodePicker = flatpickr('#periode_range', {
+                mode: 'range',
+                dateFormat: 'Y-m-d',
+                altInput: true,
+                altFormat: 'd-m-Y',
+                allowInput: true,
+                monthSelectorType: 'dropdown',
+                defaultDate: [$('#periode_from').val(), $('#periode_to').val()],
+                plugins: [tahunDropdownPlugin(), pintasanPeriodePlugin()],
+                onChange: function(selectedDates) {
+                    syncPeriode(selectedDates);
+                    hideCustomerWarning();
+                    if (periodePicker && periodePicker._syncYear) { periodePicker._syncYear(); }
+                },
+                onClose: function(selectedDates, dateStr, instance) {
+                    if (selectedDates.length === 1) {
+                        instance.setDate([selectedDates[0], selectedDates[0]], true);
+                    }
+                    syncPeriode(instance.selectedDates);
+                }
+            });
+
+            // Input ketik manual: "01-01-2024 to 04-12-2026" atau satu tanggal.
+            var altPeriode = periodePicker.altInput;
+            if (altPeriode) {
+                altPeriode.addEventListener('blur', function() {
+                    var teks = altPeriode.value.trim();
+                    if (!teks) { return; }
+                    var bagian = teks.split(/\s+to\s+/i);
+                    var pola = /^(\d{1,2})-(\d{1,2})-(\d{4})$/;
+                    var hasil = [];
+                    for (var i = 0; i < bagian.length && i < 2; i++) {
+                        var cocok = bagian[i].trim().match(pola);
+                        if (!cocok) { hasil = []; break; }
+                        hasil.push(new Date(parseInt(cocok[3], 10), parseInt(cocok[2], 10) - 1, parseInt(cocok[1], 10)));
+                    }
+                    if (hasil.length === 1) { hasil.push(new Date(hasil[0])); }
+                    if (hasil.length === 2) {
+                        periodePicker.setDate(hasil[0] <= hasil[1] ? hasil : [hasil[1], hasil[0]], true);
+                    } else {
+                        // Ketikan tidak valid: kembalikan ke nilai valid terakhir.
+                        periodePicker.setDate(periodePicker.selectedDates, true);
+                    }
+                });
+            }
+        }
 
         let startDate = $('#periode_from').val();
         let endDate = $('#periode_to').val();
@@ -303,7 +613,8 @@
             return 'startDate=' + encodeURIComponent($('#periode_from').val()) +
                 '&endDate=' + encodeURIComponent($('#periode_to').val()) +
                 '&customer=' + encodeURIComponent(selectedCustomers) +
-                '&user=' + encodeURIComponent(selectedValues('#user')) +
+                '&role=' + encodeURIComponent($('#role').val() || 'sm') +
+                '&name=' + encodeURIComponent(selectedValues('#sales_name')) +
                 (selectedKeys.length ? '&selected=' + encodeURIComponent(selectedKeys.join(',')) : '');
         }
 
@@ -336,15 +647,195 @@
             }).format(Number(value) || 0);
         }
 
+        // Halaman aktif untuk paging per grup customer (server-side).
+        var currentPage = 0;
+        var totalPages = 1;
+
+        // Opsi nama per jenis sales dari server (sudah discope tanggal + customer).
+        var salesOptionsByRole = { sm: [], asm: [], ao: [] };
+        var resetReloadInFlight = false;
+
+        // Daftar customer master (dari render awal) untuk mencocokkan ketikan
+        // pengguna; opsi yang benar-benar bisa dipilih mengikuti periode.
+        var masterCustomers = [];
+        var customerOptionsCurrent = [];
+        $('#customer option').each(function() {
+            if (this.value === 'all') { return; }
+            var label = $(this).text().replace(/\s+/g, ' ').trim();
+            masterCustomers.push({ id: String(this.value), label: label });
+            customerOptionsCurrent.push({ id: String(this.value), label: label });
+        });
+
+        function customerLabel(name, kota) {
+            return (String(name || '') + ' ' + String(kota || '')).replace(/\s+/g, ' ').trim();
+        }
+
+        function showCustomerWarning(text) {
+            $('#customer-warning-text').text(text);
+            $('#customer-warning').addClass('show');
+        }
+
+        function hideCustomerWarning() {
+            $('#customer-warning').removeClass('show');
+        }
+
+        // Cocokkan teks pencarian Select2 dengan customer master: bila yang
+        // diketik tidak punya data pada periode ini, tampilkan peringatan merah.
+        function checkCustomerWarning(term) {
+            term = String(term || '').trim().toLowerCase();
+            if (term.length < 2) {
+                hideCustomerWarning();
+                return;
+            }
+
+            var available = {};
+            customerOptionsCurrent.forEach(function(item) {
+                available[item.label.toLowerCase()] = true;
+            });
+
+            var matches = masterCustomers.filter(function(item) {
+                return item.label.toLowerCase().indexOf(term) !== -1;
+            });
+            if (!matches.length) {
+                hideCustomerWarning();
+                return;
+            }
+
+            var missing = matches.filter(function(item) {
+                return !available[item.label.toLowerCase()];
+            });
+            if (!missing.length) {
+                hideCustomerWarning();
+                return;
+            }
+
+            if (missing.length === 1) {
+                showCustomerWarning('Customer "' + missing[0].label + '" tidak ada di rentang tanggal ini. Coba ubah periode.');
+            } else {
+                showCustomerWarning('Tidak ada customer yang cocok di rentang tanggal ini. Coba ubah periode.');
+            }
+        }
+
+        // Susun ulang opsi Nama sesuai jenis sales yang aktif; nama terpilih yang
+        // tidak ada lagi dikembalikan ke All. True bila pilihan berubah.
+        function rebuildSalesNames() {
+            var role = $('#role').val() || 'sm';
+            var names = salesOptionsByRole[role] || [];
+            var $el = $('#sales_name');
+            var current = ($el.val() || []).filter(function(value) {
+                return value !== 'all';
+            });
+            var valid = current.filter(function(value) {
+                return names.indexOf(value) !== -1;
+            });
+
+            $el.empty().append(new Option('All', 'all'));
+            names.forEach(function(value) {
+                $el.append(new Option(value, value));
+            });
+            $el.val(valid.length ? valid : ['all']).trigger('change.select2');
+
+            return valid.length !== current.length;
+        }
+
+        // Reset pilihan ke All lalu muat ulang sekali. Dipakai bersama oleh reset
+        // customer & sales agar tidak terjadi reload ganda.
+        function reloadAfterAutoReset() {
+            if (resetReloadInFlight) {
+                return;
+            }
+            resetReloadInFlight = true;
+            setTimeout(function() {
+                currentPage = 0;
+                datatable.ajax.reload(function() {
+                    resetReloadInFlight = false;
+                });
+            }, 0);
+        }
+
+        // Dipanggil tiap respons tabel: segarkan opsi nama per jenis; bila
+        // pilihan lama hilang, reset ke All lalu muat ulang sekali agar tabel
+        // tidak kosong.
+        function applyFilterOptions(options) {
+            salesOptionsByRole = {
+                sm: (options && options.sm) || [],
+                asm: (options && options.asm) || [],
+                ao: (options && options.ao) || []
+            };
+
+            if (rebuildSalesNames()) {
+                reloadAfterAutoReset();
+            }
+        }
+
+        // Bangun ulang opsi customer mengikuti periode + sales aktif dari
+        // server. Pilihan yang tidak ada lagi direset ke All dan diberi
+        // peringatan merah agar tabel tidak kosong tanpa penjelasan.
+        function applyCustomerOptions(options) {
+            if (!options) {
+                return;
+            }
+
+            customerOptionsCurrent = options.map(function(item) {
+                return { id: String(item.id), label: customerLabel(item.name, item.text_kota) };
+            });
+
+            var validIds = {};
+            customerOptionsCurrent.forEach(function(item) {
+                validIds[item.id] = true;
+            });
+
+            var selected = ($('#customer').val() || []).map(String);
+            var staleIds = selected.filter(function(value) {
+                return value !== 'all' && !validIds[value];
+            });
+
+            var $el = $('#customer');
+            $el.empty().append(new Option('All', 'all'));
+            customerOptionsCurrent.forEach(function(item) {
+                $el.append(new Option(item.label, item.id));
+            });
+
+            if (staleIds.length) {
+                var masterLookup = {};
+                masterCustomers.forEach(function(item) {
+                    masterLookup[item.id] = item.label;
+                });
+                var staleLabels = staleIds.map(function(id) {
+                    return masterLookup[id];
+                }).filter(Boolean);
+
+                if (staleLabels.length === 1) {
+                    showCustomerWarning('Customer "' + staleLabels[0] + '" tidak ada di rentang tanggal ini. Coba ubah periode.');
+                } else {
+                    showCustomerWarning('Customer terpilih tidak ada di rentang tanggal ini. Coba ubah periode.');
+                }
+
+                $el.val(['all']).trigger('change.select2');
+                reloadAfterAutoReset();
+                return;
+            }
+
+            $el.val(selected.length ? selected : ['all']).trigger('change.select2');
+        }
+
         var datatable = $('#datatables').DataTable({
             processing: true,
+            language: {
+                processing: '<img class="pf-loading-gif" src="{{ asset('superuser_assets/media/loading.gif') }}" alt="Memuat data"><span>Memuat data...</span>'
+            },
             serverSide: true,
+            // Paging internal DataTables tidak dipakai (pager kustom di bawah
+            // tabel), tapi harus aktif agar "Show entries" bisa mengubah
+            // ukuran target halaman. Elemen pager bawaan dimatikan via dom.
+            paging: true,
             ajax: {
                 "url": firstDatatableUrl,
                 "dataType": "json",
                 "type": "GET",
-                "data": {
-                    _token: "{{ csrf_token() }}"
+                "data": function(d) {
+                    d._token = "{{ csrf_token() }}";
+                    d.page = currentPage;
                 }
             },
             columns: [
@@ -394,9 +885,10 @@
                 },
             ],
             order: [[1, 'asc'], [2, 'asc']],
-            dom: "<'row'<'col-sm-6'l><'col-sm-6 text-right'f>>" +
-                "<'row'<'col-sm-12'tr>>" +
-                "<'row'<'col-sm-5'i><'col-sm-7'p>>",
+            lengthMenu: [10, 25, 50, 100],
+            pageLength: 10,
+            dom: "<'row pf-tbl-head'<'col-sm-6'l><'col-sm-6 text-right'f>>" +
+                "<'row'<'col-sm-12'tr>>",
             rowGroup: {
                 dataSrc: 'account_customer',
                 startRender: function(rows, group) {
@@ -455,7 +947,62 @@
                 var summary = settings.json && settings.json.summary;
                 $('#grand-nilai').text(summary ? formatRupiah(summary.nilai_faktur) : '-');
                 $('#grand-hutang').text(summary ? formatRupiah(summary.hutang_asing) : '-');
+
+                var paging = settings.json && settings.json.paging;
+                if (paging) {
+                    currentPage = paging.page;
+                    totalPages = paging.pages;
+                    $('#pager-info').text(paging.total + ' faktur');
+                    $('#pager-position').text((paging.page + 1) + '/' + paging.pages);
+                    $('#btn-first-page').prop('disabled', paging.page <= 0);
+                    $('#btn-prev-page').prop('disabled', paging.page <= 0);
+                    $('#btn-next-page').prop('disabled', paging.page >= paging.pages - 1);
+                    $('#btn-last-page').prop('disabled', paging.page >= paging.pages - 1);
+                }
+
+                var customerOptions = settings.json && settings.json.customerOptions;
+                if (customerOptions) {
+                    applyCustomerOptions(customerOptions);
+                }
+
+                var filterOptions = settings.json && settings.json.filterOptions;
+                if (filterOptions) {
+                    applyFilterOptions(filterOptions);
+                }
             }
+        });
+
+        // Kunci filter selama request berjalan agar pengguna tidak mengganti
+        // kriteria ketika data sedang dirender.
+        datatable.on('preXhr.dt', function() {
+            $('.pf-filter').addClass('pf-busy');
+        });
+        datatable.on('xhr.dt draw.dt', function() {
+            $('.pf-filter').removeClass('pf-busy');
+        });
+
+        // Peringatan merah saat nama customer yang diketik tidak ada pada periode
+        // terpilih (dropdown customer).
+        $('#customer').on('select2:open', function() {
+            setTimeout(function() {
+                $('.select2-container--open .select2-search__field')
+                    .off('input.pfCustomerWarning')
+                    .on('input.pfCustomerWarning', function() {
+                        checkCustomerWarning(this.value);
+                    });
+            }, 0);
+        });
+        $('#customer').on('select2:close', function() {
+            setTimeout(hideCustomerWarning, 0);
+        });
+        $('#customer').on('select2:select select2:unselect', function() {
+            hideCustomerWarning();
+        });
+
+        // Ganti jenis sales: opsi Nama disusun ulang sesuai jenis.
+        $('#role').on('change', function() {
+            hideCustomerWarning();
+            rebuildSalesNames();
         });
 
         // Tombol export di toolbar (bukan lewat plugin DataTables).
@@ -465,6 +1012,46 @@
         $('#btn-export-pdf').on('click', function() {
             window.location.href = exportUrl(pdfExportUrl);
         });
+
+        // Pager per grup customer (halaman tidak berukuran tetap).
+        $('#btn-first-page').on('click', function() {
+            if (currentPage > 0) {
+                currentPage = 0;
+                datatable.ajax.reload();
+            }
+        });
+        $('#btn-prev-page').on('click', function() {
+            if (currentPage > 0) {
+                currentPage--;
+                datatable.ajax.reload();
+            }
+        });
+        $('#btn-next-page').on('click', function() {
+            if (currentPage < totalPages - 1) {
+                currentPage++;
+                datatable.ajax.reload();
+            }
+        });
+        $('#btn-last-page').on('click', function() {
+            if (currentPage < totalPages - 1) {
+                currentPage = totalPages - 1;
+                datatable.ajax.reload();
+            }
+        });
+
+        // Ganti "Show entries" = ukuran target per halaman; mulai dari halaman 1.
+        $('#datatables').on('length.dt', function() {
+            currentPage = 0;
+        });
+
+        // Pencarian baru juga selalu mulai dari halaman pertama. Listener
+        // capture dipakai agar reset berjalan SEBELUM handler DataTables
+        // mengirim request (handler biasa kalah urutan, request sudah jalan).
+        document.addEventListener('input', function(e) {
+            if (e.target && e.target.matches && e.target.matches('.pf-tbl-head .dataTables_filter input')) {
+                currentPage = 0;
+            }
+        }, true);
 
         // Checklist baris: centang per faktur, atau semua baris di halaman ini.
         $('#datatables tbody').on('change', '.row-check', function() {
@@ -502,10 +1089,19 @@
 
         $('#btn-filter').on('click', function(e) {
           e.preventDefault();
+          hideCustomerWarning();
+
+          // Pastikan nilai hidden periode sinkron dengan picker.
+          if (periodePicker) {
+            syncPeriode(periodePicker.selectedDates);
+          }
 
           // Update startDate and endDate values
           startDate = $('#periode_from').val();
           endDate = $('#periode_to').val();
+
+          // Filter baru selalu mulai dari halaman pertama.
+          currentPage = 0;
 
           // Reload the DataTable with the new filter values
           datatable.ajax.url(buildDatatableUrl()).load();
