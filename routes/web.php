@@ -45,6 +45,8 @@ Route::group(['as' => 'auth.', 'prefix' => '/auth', 'middleware' => 'authenctica
 // Portal pilih modul setelah login. Halaman ini tidak memakai guard modul TRS
 // supaya user yang hanya punya MIS/AO tetap bisa memilih modulnya.
 Route::group(['middleware' => ['superuser']], function () {
+    Route::get('/portal/login-gps/daily-status', [\App\Http\Controllers\Superuser\Account\LoginGpsController::class, 'dailyStatus'])->name('superuser.account.login_gps.daily_status');
+    Route::post('/portal/login-gps/daily-access', [\App\Http\Controllers\Superuser\Account\LoginGpsController::class, 'captureDailyAccess'])->name('superuser.account.login_gps.daily_access');
     Route::get('/reports/management/login-gps', [\App\Http\Controllers\Superuser\Account\LoginGpsController::class, 'index'])->name('superuser.account.login_gps.index');
     Route::get('/portal/modules', [\App\Http\Controllers\Superuser\ModuleController::class, 'index'])->name('portal.modules');
     Route::get('/portal/modules/{module}', [\App\Http\Controllers\Superuser\ModuleController::class, 'go'])->name('portal.modules.go');
@@ -63,6 +65,10 @@ Route::group(['as' => 'utility.'], function () {
         return 'Token valid.';
     })->name('token');
 });
+
+// QR code STATIS (tanpa masa berlaku). Publik, tidak butuh login.
+Route::get('/qr', [\App\Http\Controllers\QrCodeController::class, 'generate'])->name('qr.generate');
+Route::get('/qr/preview', [\App\Http\Controllers\QrCodeController::class, 'preview'])->name('qr.preview');
 
 Route::get('/auth/superuser/magic-login/{token}', [\App\Http\Controllers\Superuser\AuthenticationController::class, 'magicLogin'])
     ->name('superuser.magic-login')

@@ -75,3 +75,31 @@ if (!function_exists('rupiah')) {
         return 'Rp ' . currency($amount, $decimals);
     }
 }
+if (!function_exists('qr_url')) {
+    /**
+     * Bangun URL gambar QR statis (tanpa masa berlaku).
+     * Contoh di Blade: <img src="{{ qr_url('https://example.com') }}">
+     *
+     * @param  string  $data    URL / teks yang akan ditanam di QR.
+     * @param  string  $format  'png' atau 'svg'.
+     * @param  int     $size    Ukuran piksel (png). Diabaikan untuk svg.
+     * @param  int     $margin  Margin putih di sekeliling QR.
+     * @param  string  $label   Label opsional di bawah QR.
+     * @return string
+     */
+    function qr_url($data, $format = 'png', $size = 300, $margin = 10, $label = '')
+    {
+        $params = [
+            'url'    => $data,
+            'format' => $format,
+            'size'   => $size,
+            'margin' => $margin,
+        ];
+
+        if ($label !== '') {
+            $params['label'] = $label;
+        }
+
+        return url('/qr') . '?' . http_build_query($params);
+    }
+}

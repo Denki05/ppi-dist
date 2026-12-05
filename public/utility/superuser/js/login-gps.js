@@ -56,3 +56,56 @@ window.prepareSsoLoginGps = function (url) {
     });
   });
 };
+
+window.checkDailyGpsAccess = function (statusUrl, captureUrl) {
+  var lastCheckedKey = '';
+  var checking = false;
+  var csrf = document.querySelector('meta[name="csrf-token"]').content;
+
+  function check() {
+    var timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    var today = new Date();
+    var localDate = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    var checkKey = timezone + ':' + localDate;
+    if (checking || lastCheckedKey === checkKey) return;
+    checking = true;
+
+    fetch(statusUrl + '?device_timezone=' + encodeURIComponent(timezone), {credentials: 'same-origin'})
+      .then(function (response) {
+        if (!response.ok) throw new Error('Daily GPS status unavailable');
+        return response.json();
+      })
+      .then(function (status) {
+        if (!status.needs_capture) {
+          lastCheckedKey = checkKey;
+          return null;
+        }
+
+        return window.collectLoginGps().then(function (payload) {
+          return fetch(captureUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-TOKEN': csrf
+            },
+            body: JSON.stringify(payload)
+          }).then(function (response) {
+            if (response.ok) lastCheckedKey = checkKey;
+          });
+        });
+      })
+      .catch(function () {})
+      .then(function () {
+        checking = false;
+      });
+  }
+
+  check();
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) check();
+  });
+  window.addEventListener('focus', check);
+  window.addEventListener('pointerdown', check, {passive: true});
+  window.addEventListener('keydown', check);
+};

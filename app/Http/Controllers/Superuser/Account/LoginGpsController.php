@@ -7,9 +7,25 @@ use App\Entities\Account\Superuser;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Services\LoginGpsRecorder;
 
 class LoginGpsController extends Controller
 {
+    public function dailyStatus(Request $request, LoginGpsRecorder $recorder)
+    {
+        return response()->json($recorder->dailyStatus(
+            Auth::guard('superuser')->user(),
+            $request->query('device_timezone')
+        ));
+    }
+
+    public function captureDailyAccess(Request $request, LoginGpsRecorder $recorder)
+    {
+        $recorded = $recorder->recordDailyAccess(Auth::guard('superuser')->user(), $request);
+
+        return response()->json(['ok' => true, 'recorded' => $recorded]);
+    }
+
     public function index(Request $request)
     {
         $currentUser = Auth::guard('superuser')->user();
