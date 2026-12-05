@@ -121,5 +121,12 @@
 
     <div class="foot">Copyright &copy; {{ now()->year }}.</div>
 </div>
+<script src="{{ asset('utility/superuser/js/login-gps.js') }}"></script>
+    <script>
+        window.checkDailyGpsAccess(
+            "{{ route('superuser.account.login_gps.daily_status') }}",
+            "{{ route('superuser.account.login_gps.daily_access') }}"
+        );
+    </script>
 </body>
 </html>

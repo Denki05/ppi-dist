@@ -6,6 +6,7 @@ use App\Entities\Account\LoginGpsLog;
 use App\Entities\Account\Superuser;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class LoginGpsRecorder
 {
@@ -32,12 +33,89 @@ class LoginGpsRecorder
         $timezone = $location['timezone'];
         $localLoginAt = $loginAt->copy()->setTimezone($timezone);
 
-        LoginGpsLog::create([
+        DB::transaction(function () use ($user, $request, $method, $location, $loginAt, $timezone, $localLoginAt) {
+            Superuser::whereKey($user->id)->lockForUpdate()->first();
+            $alreadyAccessed = $this->hasAccessForDate($user, $localLoginAt->toDateString(), $timezone);
+
+            LoginGpsLog::create($this->logAttributes(
+                $user,
+                $request,
+                $method,
+                $location,
+                $loginAt,
+                $localLoginAt->toDateString(),
+                $alreadyAccessed ? 'login' : 'login_first_daily',
+                $alreadyAccessed ? null : $localLoginAt->toDateString()
+            ));
+        });
+    }
+
+    public function dailyStatus(Superuser $user, $deviceTimezone)
+    {
+        $timezone = $this->timezoneName($deviceTimezone);
+        $localDate = now($timezone)->toDateString();
+        $alreadyAccessed = $this->hasAccessForDate($user, $localDate, $timezone);
+
+        return [
+            'needs_capture' => !$alreadyAccessed,
+            'timezone' => $timezone,
+            'local_date' => $localDate,
+        ];
+    }
+
+    public function recordDailyAccess(Superuser $user, Request $request)
+    {
+        $location = $this->locationData($request);
+        $loginAt = now('UTC');
+        $localDate = $loginAt->copy()->setTimezone($location['timezone'])->toDateString();
+
+        return DB::transaction(function () use ($user, $request, $location, $loginAt, $localDate) {
+            Superuser::whereKey($user->id)->lockForUpdate()->first();
+            $alreadyAccessed = $this->hasAccessForDate($user, $localDate, $location['timezone']);
+
+            if ($alreadyAccessed) {
+                return false;
+            }
+
+            LoginGpsLog::create($this->logAttributes(
+                $user,
+                $request,
+                'session',
+                $location,
+                $loginAt,
+                $localDate,
+                'daily_access',
+                $localDate
+            ));
+
+            return true;
+        });
+    }
+
+    private function hasAccessForDate(Superuser $user, string $localDate, string $timezone)
+    {
+        return LoginGpsLog::where('user_id', $user->id)
+            ->where(function ($query) use ($localDate, $timezone) {
+                $query->where(function ($dailyQuery) use ($localDate) {
+                    $dailyQuery->where('daily_access_date', $localDate);
+                })->orWhere(function ($eventQuery) use ($localDate, $timezone) {
+                    $eventQuery->where('local_login_date', $localDate)
+                        ->where('timezone', $timezone);
+                });
+            })
+            ->exists();
+    }
+
+    private function logAttributes(Superuser $user, Request $request, string $method, array $location, $occurredAt, string $localDate, string $eventType, $dailyAccessDate)
+    {
+        return [
             'user_id' => $user->id,
             'login_method' => $method,
-            'login_at' => $loginAt->format('Y-m-d H:i:s'),
-            'local_login_date' => $localLoginAt->toDateString(),
-            'timezone' => $timezone,
+            'event_type' => $eventType,
+            'login_at' => $occurredAt->format('Y-m-d H:i:s'),
+            'local_login_date' => $localDate,
+            'daily_access_date' => $dailyAccessDate,
+            'timezone' => $location['timezone'],
             'timezone_label' => $location['timezone_label'],
             'latitude' => $location['latitude'],
             'longitude' => $location['longitude'],
@@ -46,7 +124,14 @@ class LoginGpsRecorder
             'location_status' => $location['location_status'],
             'ip' => $request->ip(),
             'user_agent' => substr((string) $request->userAgent(), 0, 500),
-        ]);
+        ];
+    }
+
+    private function timezoneName($deviceTimezone)
+    {
+        $deviceTimezone = is_string($deviceTimezone) ? trim($deviceTimezone) : '';
+
+        return isset(self::TIMEZONES[$deviceTimezone]) ? $deviceTimezone : 'Asia/Jakarta';
     }
 
     public function consumePendingLocation(Request $request)
@@ -64,7 +149,7 @@ class LoginGpsRecorder
     {
         $deviceTimezoneInput = $request->input('device_timezone');
         $deviceTimezone = is_string($deviceTimezoneInput) ? trim($deviceTimezoneInput) : '';
-        $timezone = isset(self::TIMEZONES[$deviceTimezone]) ? $deviceTimezone : 'Asia/Jakarta';
+        $timezone = $this->timezoneName($deviceTimezone);
         $statusInput = $request->input('location_status', 'unavailable');
         $status = is_string($statusInput) ? $statusInput : 'unavailable';
         $allowedStatuses = ['available', 'denied', 'unavailable', 'timeout', 'unsupported'];

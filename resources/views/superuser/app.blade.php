@@ -51,6 +51,15 @@
       var base_url = "{{ url('/') }}";
     </script>
     @include('superuser.asset.js')
+    @if(Auth::guard('superuser')->check())
+      <script src="{{ asset('utility/superuser/js/login-gps.js') }}"></script>
+      <script>
+        window.checkDailyGpsAccess(
+          "{{ route('superuser.account.login_gps.daily_status') }}",
+          "{{ route('superuser.account.login_gps.daily_access') }}"
+        );
+      </script>
+    @endif
     @stack('scripts')
     <script src="{{ asset('utility/superuser/js/common.js') }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>

@@ -75,7 +75,8 @@
         <thead>
           <tr>
             <th>User</th>
-            <th>Waktu login</th>
+            <th>Waktu aktivitas</th>
+            <th>Jenis aktivitas</th>
             <th>Metode</th>
             <th>Lokasi</th>
             <th>Akurasi</th>
@@ -87,7 +88,8 @@
             <tr>
               <td><span class="lgps-user">{{ optional($log->user)->name ?: optional($log->user)->username ?: 'User dihapus' }}</span><span class="lgps-meta">{{ optional($log->user)->username }}{{ $log->user && $log->user->roles->isNotEmpty() ? ' · ' . $log->user->getRoleNames()->implode(', ') : '' }}</span></td>
               <td><span class="lgps-user">{{ \Carbon\Carbon::parse($log->login_at, 'UTC')->setTimezone($log->timezone)->format('d/m/Y · H:i:s') }}</span><span class="lgps-meta">{{ $log->timezone_label }}</span></td>
-              <td><span class="lgps-badge lgps-muted">{{ $log->login_method === 'google' ? 'Google SSO' : 'Password' }}</span></td>
+              <td><span class="lgps-badge {{ $log->event_type === 'login_first_daily' ? 'lgps-ok' : 'lgps-muted' }}">{{ $log->event_type === 'daily_access' ? 'Akses pertama harian' : ($log->event_type === 'login_first_daily' ? 'Login + akses pertama' : 'Login') }}</span></td>
+              <td><span class="lgps-badge lgps-muted">{{ $log->login_method === 'google' ? 'Google SSO' : ($log->login_method === 'session' ? 'Sesi aktif' : 'Password') }}</span></td>
               <td>
                 @if($log->latitude !== null && $log->longitude !== null)
                   <a class="lgps-link" href="https://www.google.com/maps?q={{ $log->latitude }},{{ $log->longitude }}" target="_blank" rel="noopener"><i class="fa-solid fa-map-location-dot"></i> Peta</a>
@@ -99,7 +101,7 @@
               <td><span class="lgps-badge {{ $log->location_status === 'available' ? 'lgps-ok' : 'lgps-muted' }}">{{ $log->location_status === 'available' ? 'Tersedia' : ($log->location_status === 'denied' ? 'Izin ditolak' : ($log->location_status === 'timeout' ? 'Waktu habis' : ($log->location_status === 'unsupported' ? 'Browser tidak mendukung' : 'Tidak tersedia'))) }}</span></td>
             </tr>
           @empty
-            <tr><td colspan="6" class="lgps-empty"><i class="fa-regular fa-folder-open"></i><br>Belum ada catatan untuk filter ini.</td></tr>
+            <tr><td colspan="7" class="lgps-empty"><i class="fa-regular fa-folder-open"></i><br>Belum ada catatan untuk filter ini.</td></tr>
           @endforelse
         </tbody>
       </table>
