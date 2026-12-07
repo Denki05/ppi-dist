@@ -3,7 +3,6 @@
 namespace App\DataTables\Report;
 
 use App\DataTables\Table;
-use App\Entities\Finance\Invoicing;
 use App\Entities\Master\CustomerOtherAddress;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -41,33 +40,27 @@ class PiutangFakturTable extends Table
     ];
 
     /**
-     * Cache nilai mentah per kolom sales selama satu request.
+     * Hasil query periode dalam satu request. Semua filter (customer, sales,
+     * checklist) dan daftar opsi diturunkan dari hasil ini di PHP, sehingga
+     * satu draw hanya menjalankan satu query berat (sebelumnya tiga).
      */
-    private static $rawColumnCache = [];
+    private $baseRowsCache = null;
 
     /**
-     * Get query source of dataTable.
-     *
-     * $applySales  false => abaikan pilihan Jenis/Nama (dipakai untuk menyusun
-     *              daftar opsi filter supaya pilihan lain tetap bisa muncul).
-     * $applySelected false => abaikan checklist baris (khusus export).
-     * $applyCustomer false => abaikan pilihan customer (dipakai untuk menyusun
-     *              ulang daftar opsi customer sesuai periode + sales aktif).
+     * Query inti: periode + jenis SO, tanpa filter customer/sales/checklist.
+     * Subquery pembayaran cukup satu karena status faktur dihitung dari
+     * nilai_faktur & pembayaran yang sama di PHP (sebelumnya subquery yang
+     * sama diulang dua kali untuk kolom status).
      */
-    private function query(Request $request, $applySales = true, $applySelected = true, $applyCustomer = true)
+    private function baseRows(Request $request)
     {
-        $customer = $request->customer;
-
-        // Jika customer bisa lebih dari 1 (array atau csv), ubah ke array
-        if ($customer !== 'all') {
-            if (!is_array($customer)) {
-                $customer = explode(',', $customer);
-            }
+        if ($this->baseRowsCache !== null) {
+            return $this->baseRowsCache;
         }
 
-        $model = Invoicing::where('finance_invoicing.status', 1)
-            ->leftJoin('finance_payable_detail', 'finance_invoicing.id', '=', 'finance_payable_detail.invoice_id')
-            ->leftJoin('finance_payable', 'finance_payable_detail.payable_id', '=', 'finance_payable.id')
+        $model = DB::table('finance_invoicing')
+            ->where('finance_invoicing.status', 1)
+            ->whereNull('finance_invoicing.deleted_at')
             ->leftJoin('master_customer_other_addresses', 'finance_invoicing.customer_other_address_id', '=', 'master_customer_other_addresses.id')
             ->leftJoin('penjualan_do', 'finance_invoicing.do_id', '=', 'penjualan_do.id')
             ->leftJoin('penjualan_so', 'penjualan_do.so_id', '=', 'penjualan_so.id')
@@ -77,12 +70,10 @@ class PiutangFakturTable extends Table
                 'master_customers.name AS customer_name',
                 'master_customers.text_kota AS customer_kota',
                 Schema::hasColumn('master_customer_other_addresses', 'officer')
-                        ? 'master_customer_other_addresses.officer AS officer'
-                        : DB::raw("'' AS officer"),
+                    ? 'master_customer_other_addresses.officer AS officer'
+                    : DB::raw("'' AS officer"),
                 'finance_invoicing.code AS no_faktur',
                 DB::raw('MIN(master_customer_other_addresses.id) AS member_id'),
-
-                // ✅ FINAL FIX: subquery item * kurs - diskon + ongkir
                 DB::raw('
                     ROUND(
                         (
@@ -104,7 +95,6 @@ class PiutangFakturTable extends Table
                         )
                     ,0) AS nilai_faktur
                 '),
-
                 'penjualan_do_details.delivery_cost_idr AS ongkos_kirim',
                 'penjualan_so.so_date AS tanggal_faktur',
                 'master_customers.tempo_limit AS tempo_limit',
@@ -112,131 +102,147 @@ class PiutangFakturTable extends Table
                 (
                     SELECT COALESCE(SUM(fpd.total),0)
                     FROM finance_payable_detail fpd
-                    INNER JOIN finance_payable fp 
+                    INNER JOIN finance_payable fp
                         ON fp.id = fpd.payable_id
                     WHERE fpd.invoice_id = finance_invoicing.id
                     AND fpd.deleted_at IS NULL
                     AND fp.deleted_at IS NULL
                     AND fp.status IN (1,2)
                 ) AS pembayaran
-                '),
-
-                // ✅ FINAL FIX: status_faktur ikut formula yang sama
-                DB::raw('
-                    CASE
-                        WHEN (
-                            ROUND(
-                                (
-                                    (
-                                        SELECT COALESCE(SUM(doi.total * penjualan_do.idr_rate), 0)
-                                        FROM penjualan_do_item doi
-                                        WHERE doi.do_id = penjualan_do.id
-                                    )
-                                    - COALESCE(penjualan_do_details.discount_1_idr, 0)
-                                    - COALESCE(penjualan_do_details.discount_2_idr, 0)
-                                    - COALESCE(penjualan_do_details.discount_idr, 0)
-                                    + (
-                                        CASE
-                                            WHEN penjualan_so.so_date >= \'2025-01-01\'
-                                            THEN COALESCE(penjualan_do_details.delivery_cost_idr, 0)
-                                            ELSE 0
-                                        END
-                                    )
-                                )
-                            ,0)
-                            - (
-                                SELECT COALESCE(SUM(fpd.total), 0)
-                                FROM finance_payable_detail fpd
-                                INNER JOIN finance_payable fp 
-                                    ON fp.id = fpd.payable_id
-                                WHERE fpd.invoice_id = finance_invoicing.id
-                            )
-                        ) <= 100
-                        THEN "PAID"
-                        ELSE "UNPAID"
-                    END AS status_faktur
                 ')
             )
             ->whereBetween('penjualan_so.so_date', [$request->startDate, $request->endDate])
             ->where('penjualan_so.type_so', 'nonppn')
             ->groupBy('finance_invoicing.id')
-            ->havingRaw('
-                (
-                    nilai_faktur - pembayaran
-                ) > 100
-                ')
-            ->orderBy('master_customers.name', 'ASC') 
-            ->orderBy('finance_invoicing.code', 'ASC')
-            ->orderBy('customer_name')
-            ->orderBy('customer_kota')
-            ->orderBy('no_faktur');
+            ->havingRaw('(nilai_faktur - pembayaran) > 100');
 
-            if ($applyCustomer) {
-                $model->where(function ($query) use ($request) {
-                    $customers = $request->customer;
-                    if (is_string($customers)) {
-                        $customers = explode(',', $customers);
-                    }
-    
-                    if (!empty($customers) && $customers !== 'all' && !in_array('all', (array) $customers, true)) {
-                        $query->whereIn('master_customer_other_addresses.id', (array) $customers);
-                    }
-                });
-            }
-            
+        $rows = $model->get();
 
-            if ($applySales) {
-                $this->applySalesFilters($model, $request);
+        // Urutan default (nama customer, lalu no faktur, lalu kota — sama
+        // dengan ORDER BY lama) disusun di PHP agar SQL tidak perlu filesort
+        // pada hasil GROUP BY.
+        $rows = $rows->sort(function ($a, $b) {
+            $cmp = strcasecmp(trim((string) $a->customer_name), trim((string) $b->customer_name));
+            if ($cmp !== 0) {
+                return $cmp;
             }
-            if ($applySelected) {
-                $this->applySelectedFilter($model, $request);
+            $cmp = strcasecmp((string) $a->no_faktur, (string) $b->no_faktur);
+            if ($cmp !== 0) {
+                return $cmp;
             }
 
-            $rows = $model->get();
+            return strcasecmp(trim((string) $a->customer_kota), trim((string) $b->customer_kota));
+        })->values();
 
-            // Data officer diambil dari member (store) yang dipakai faktur.
-            // Kolom member di query bisa terpengaruh GROUP BY, jadi ambil langsung
-            // per member_id agar nilainya pasti milik member faktur itu.
-            $officerColumn = CustomerOtherAddress::salesColumnMap()['member_officer'] ?? null;
-            $members = !$officerColumn
-                ? collect()
-                : DB::table('master_customer_other_addresses')
-                    ->whereIn('id', $rows->pluck('member_id')->filter()->unique()->all())
-                    ->get(['id', $officerColumn])
-                    ->keyBy('id');
+        $this->attachMemberColumns($rows);
 
-            foreach ($rows as $row) {
-                $member = $members->get($row->member_id);
-                $row->officer = $member ? $member->{$officerColumn} : $row->officer;
-            }
-
-        return $rows;
+        return $this->baseRowsCache = $rows;
     }
 
     /**
-     * Filter jenis sales. Parameter `role` (sm|asm|ao) menentukan kolom yang
-     * difilter, `name` berisi nama tampilan yang dipilih (mis. "Ridwan",
-     * "Kantor"); dicocokkan kembali ke semua nilai mentah yang menampilkan
-     * nama tersebut (ridwan, smjakarta001, nia, ...).
+     * Tempel nilai mentah kolom SM/ASM/AO milik member faktur (untuk filter
+     * sales di PHP) dan officer dari member (menggantikan kolom officer hasil
+     * join yang terpengaruh GROUP BY).
      */
-    private function applySalesFilters($query, Request $request)
+    private function attachMemberColumns($rows)
+    {
+        $columns = CustomerOtherAddress::salesColumnMap();
+        $select = [];
+        foreach (self::SALES_FILTER_MAP as $key => $columnKey) {
+            $column = $columns[$columnKey] ?? null;
+            if ($column && Schema::hasColumn('master_customer_other_addresses', $column)) {
+                $select[$key] = $column;
+            }
+        }
+
+        $memberIds = $rows->pluck('member_id')->filter()->unique()->all();
+        $members = empty($memberIds)
+            ? collect()
+            : DB::table('master_customer_other_addresses')
+                ->whereIn('id', $memberIds)
+                ->get(array_values(array_unique(array_merge(['id'], $select))))
+                ->keyBy('id');
+
+        foreach ($rows as $row) {
+            $member = $members->get($row->member_id);
+
+            foreach (self::SALES_FILTER_MAP as $key => $columnKey) {
+                $column = $select[$key] ?? null;
+                $row->{$key . '_raw'} = ($member && $column) ? (string) $member->{$column} : '';
+            }
+
+            if ($member && isset($select['ao'])) {
+                $row->officer = $member->{$select['ao']};
+            }
+
+            // Status dihitung dari nilai & pembayaran yang sama dengan yang
+            // ditampilkan (dulu memakai dua subquery tambahan di SQL).
+            $row->status_faktur = ((float) $row->nilai_faktur - (float) $row->pembayaran) <= 100
+                ? 'PAID'
+                : 'UNPAID';
+        }
+    }
+
+    /**
+     * ID alamat customer yang dipilih; null berarti semua.
+     */
+    private function customerIds(Request $request)
+    {
+        $customers = $request->customer;
+        if (is_string($customers)) {
+            $customers = explode(',', $customers);
+        }
+
+        $customers = array_values(array_filter(array_map(function ($value) {
+            return trim((string) $value);
+        }, (array) $customers), function ($value) {
+            return $value !== '' && $value !== 'all';
+        }));
+
+        return empty($customers) ? null : $customers;
+    }
+
+    private function matchesCustomer($row, $ids)
+    {
+        return $ids === null || in_array((string) $row->member_id, $ids, true);
+    }
+
+    /**
+     * Filter jenis sales aktif; null berarti semua.
+     */
+    private function salesFilter(Request $request)
     {
         $role = strtolower(trim((string) $request->input('role', '')));
-        $columnKey = self::SALES_FILTER_MAP[$role] ?? null;
-        $column = $columnKey ? (CustomerOtherAddress::salesColumnMap()[$columnKey] ?? null) : null;
-        $selected = $this->selectedNames($request->input('name'));
-
-        if (!$column || empty($selected)) {
-            return;
-        }
-        if (!Schema::hasColumn('master_customer_other_addresses', $column)) {
-            return;
+        if (!isset(self::SALES_FILTER_MAP[$role])) {
+            return null;
         }
 
-        $query->whereIn(
-            DB::raw("LOWER(TRIM(master_customer_other_addresses.{$column}))"),
-            $this->rawVariants($column, $selected)
-        );
+        $names = $this->selectedNames($request->input('name'));
+        if (empty($names)) {
+            return null;
+        }
+
+        return ['key' => $role, 'names' => $names];
+    }
+
+    /**
+     * Cocokkan nilai mentah member dengan nama tampilan terpilih; alias ikut
+     * dicocokkan (mis. "Ridwan" juga mengenai smjakarta001 / ridwan).
+     */
+    private function matchesSales($row, $filter)
+    {
+        if ($filter === null) {
+            return true;
+        }
+
+        $raw = isset($row->{$filter['key'] . '_raw'}) ? (string) $row->{$filter['key'] . '_raw'} : '';
+        $raw = strtolower(trim($raw));
+        if ($raw === '') {
+            return false;
+        }
+
+        return in_array($raw, $filter['names'], true)
+            || in_array(strtolower(self::displayOfficerName($raw)), $filter['names'], true);
     }
 
     /**
@@ -256,75 +262,80 @@ class PiutangFakturTable extends Table
     }
 
     /**
-     * Semua nilai mentah pada $column yang tampil sebagai salah satu nama
-     * terpilih. Contoh: "Ridwan" => [ridwan, smjakarta001].
+     * Pasangan [no_faktur, member_id] dari checklist; member_id bisa kosong.
      */
-    private function rawVariants($column, array $selectedLower)
+    private function selectedPairs(Request $request)
     {
-        if (!isset(self::$rawColumnCache[$column])) {
-            self::$rawColumnCache[$column] = DB::table('master_customer_other_addresses')
-                ->whereNotNull($column)
-                ->whereRaw("TRIM({$column}) <> ''")
-                ->distinct()
-                ->pluck($column);
+        $selected = $request->input('selected');
+        if (is_string($selected)) {
+            $selected = explode(',', $selected);
         }
 
-        $variants = [];
-        foreach (self::$rawColumnCache[$column] as $raw) {
-            $raw = trim((string) $raw);
-            if ($raw === '') {
+        $pairs = [];
+        foreach ((array) $selected as $key) {
+            $parts = explode('|', trim((string) $key));
+            if (($parts[0] ?? '') === '') {
                 continue;
             }
-            if (in_array(strtolower(self::displayOfficerName($raw)), $selectedLower, true)) {
-                $variants[] = strtolower($raw);
+            $pairs[] = [$parts[0], trim((string) ($parts[1] ?? ''))];
+        }
+
+        return $pairs;
+    }
+
+    private function matchesSelected($row, array $pairs)
+    {
+        if (empty($pairs)) {
+            return true;
+        }
+
+        foreach ($pairs as $pair) {
+            if ($row->no_faktur === $pair[0]
+                && ($pair[1] === '' || (string) $row->member_id === $pair[1])) {
+                return true;
             }
         }
 
-        return array_values(array_unique(array_merge($variants, $selectedLower)));
+        return false;
+    }
+
+    /**
+     * Baris report setelah semua filter aktif (customer + sales + checklist).
+     */
+    private function filteredRows(Request $request)
+    {
+        $customerIds = $this->customerIds($request);
+        $sales = $this->salesFilter($request);
+        $pairs = $this->selectedPairs($request);
+
+        return $this->baseRows($request)->filter(function ($row) use ($customerIds, $sales, $pairs) {
+            return $this->matchesCustomer($row, $customerIds)
+                && $this->matchesSales($row, $sales)
+                && $this->matchesSelected($row, $pairs);
+        })->values();
     }
 
     /**
      * Daftar nama per jenis sales (SM/AM, ASM, AO/PIC) yang masih punya baris
      * report pada periode + customer terpilih, tanpa melihat pilihan sales
-     * aktif. Dipakai frontend untuk mengisi drop-down Nama sesuai Jenis.
+     * aktif.
      */
-    private function roleOptions(Request $request)
+    private function roleOptions(Request $request, $base)
     {
         $options = ['sm' => [], 'asm' => [], 'ao' => []];
+        $customerIds = $this->customerIds($request);
 
-        $memberIds = $this->query($request, false, false)
-            ->pluck('member_id')
-            ->filter()
-            ->unique()
-            ->values();
-
-        if ($memberIds->isEmpty()) {
-            return $options;
-        }
-
-        $columns = CustomerOtherAddress::salesColumnMap();
-        $select = [];
-        foreach (self::SALES_FILTER_MAP as $role => $columnKey) {
-            $column = $columns[$columnKey] ?? null;
-            if ($column && Schema::hasColumn('master_customer_other_addresses', $column)) {
-                $select[$role] = $column;
+        foreach ($base as $row) {
+            if (!$this->matchesCustomer($row, $customerIds)) {
+                continue;
             }
-        }
 
-        if (empty($select)) {
-            return $options;
-        }
-
-        $records = DB::table('master_customer_other_addresses')
-            ->whereIn('id', $memberIds->all())
-            ->get(array_values($select));
-
-        foreach ($records as $record) {
-            foreach ($select as $role => $column) {
-                $name = self::displayOfficerName($record->{$column});
-                if ($name !== '') {
-                    $options[$role][] = $name;
+            foreach (array_keys($options) as $role) {
+                $raw = isset($row->{$role . '_raw'}) ? trim((string) $row->{$role . '_raw'}) : '';
+                if ($raw === '') {
+                    continue;
                 }
+                $options[$role][] = self::displayOfficerName($raw);
             }
         }
 
@@ -339,13 +350,16 @@ class PiutangFakturTable extends Table
 
     /**
      * Daftar customer (alamat) yang punya baris report pada periode + filter
-     * sales aktif, tanpa melihat pilihan customer saat ini. Dipakai frontend
-     * untuk menyusun ulang dropdown customer agar selalu berisi customer yang
-     * memang ada datanya pada rentang tanggal terpilih.
+     * sales aktif, tanpa melihat pilihan customer saat ini.
      */
-    private function customerOptions(Request $request)
+    private function customerOptions(Request $request, $base)
     {
-        return $this->query($request, true, false, false)
+        $sales = $this->salesFilter($request);
+
+        return $base
+            ->filter(function ($row) use ($sales) {
+                return $this->matchesSales($row, $sales);
+            })
             ->map(function ($row) {
                 return [
                     'id' => (string) $row->member_id,
@@ -361,73 +375,25 @@ class PiutangFakturTable extends Table
             ->all();
     }
 
-    /**
-     * Baris terpilih (checklist) dari datatable: "no_faktur|member_id".
-     * Kosong berarti semua baris sesuai filter.
-     */
-    private function selectedKeys(Request $request)
-    {
-        $selected = $request->input('selected');
-        if (is_string($selected)) {
-            $selected = explode(',', $selected);
-        }
-
-        return array_values(array_filter(array_map('trim', (array) $selected)));
-    }
-
-    private function applySelectedFilter($query, Request $request)
-    {
-        $keys = $this->selectedKeys($request);
-        if (empty($keys)) {
-            return;
-        }
-
-        $pairs = [];
-        foreach ($keys as $key) {
-            $parts = explode('|', $key);
-            if (($parts[0] ?? '') === '') {
-                continue;
-            }
-            $pairs[] = [$parts[0], $parts[1] ?? null];
-        }
-
-        if (empty($pairs)) {
-            return;
-        }
-
-        $query->where(function ($query) use ($pairs) {
-            foreach ($pairs as $pair) {
-                list($code, $memberId) = $pair;
-
-                $query->orWhere(function ($query) use ($code, $memberId) {
-                    $query->where('finance_invoicing.code', $code);
-                    if ($memberId !== null && $memberId !== '') {
-                        $query->where('master_customer_other_addresses.id', $memberId);
-                    }
-                });
-            }
-        });
-    }
-
     public function exportRows(Request $request)
     {
-        return $this->query($request)->map(function ($model) use ($request) {
-            $invoiceDate = Carbon::parse($model->tanggal_faktur);
-            $dueDate = $model->tempo_limit > 0
-                ? $invoiceDate->copy()->addDays($model->tempo_limit)
-                : null;
-            $endDate = Carbon::parse($request->endDate);
+        $endDateTs = strtotime((string) $request->endDate);
+
+        return $this->filteredRows($request)->map(function ($model) use ($endDateTs) {
+            $invoiceTs = strtotime((string) $model->tanggal_faktur);
+            $tempoLimit = (int) $model->tempo_limit;
+            $dueTs = $tempoLimit > 0 ? $invoiceTs + $tempoLimit * 86400 : null;
             $amount = (float) $model->nilai_faktur;
             $debt = $amount - (float) $model->pembayaran;
 
             return [
                 'customer' => trim($model->customer_name . ' ' . $model->customer_kota),
                 'invoice' => $model->no_faktur,
-                'invoice_date' => $invoiceDate->format('d-m-Y'),
-                'due_date' => $dueDate ? $dueDate->format('d-m-Y') : 'N/A',
+                'invoice_date' => date('d-m-Y', $invoiceTs),
+                'due_date' => $dueTs !== null ? date('d-m-Y', $dueTs) : 'N/A',
                 'amount' => $amount,
                 'debt' => $debt,
-                'tempo' => $dueDate ? $dueDate->diffInDays($endDate, false) . ' Hari' : 'N/A',
+                'tempo' => $dueTs !== null ? intdiv($endDateTs - $dueTs, 86400) . ' Hari' : 'N/A',
                 'status' => $model->status_faktur,
                 'officer' => self::displayOfficerName($model->officer) ?: '-',
             ];
@@ -443,26 +409,24 @@ class PiutangFakturTable extends Table
      */
     public function build(Request $request)
     {
-        // Query sudah di-groupBy, jadi sorting & paging dilakukan di collection
-        // agar tidak mengubah agregat (SUM pembayaran) per faktur.
-        $rows = $this->query($request)->map(function ($model) use ($request) {
-            $tanggalBuat = Carbon::parse($model->tanggal_faktur);
+        $base = $this->baseRows($request);
+        $endDateTs = strtotime((string) $request->endDate);
+
+        $rows = $this->filteredRows($request)->map(function ($model) use ($endDateTs) {
+            $invoiceTs = strtotime((string) $model->tanggal_faktur);
             $tempoLimit = (int) $model->tempo_limit;
             $nilaiFaktur = (float) $model->nilai_faktur;
+            $dueTs = $tempoLimit > 0 ? $invoiceTs + $tempoLimit * 86400 : null;
 
             return [
                 'row_key' => $model->no_faktur . '|' . $model->member_id,
                 'account_customer' => trim($model->customer_name . ' ' . $model->customer_kota),
                 'no_faktur' => $model->no_faktur,
-                'tanggal_faktur' => $tanggalBuat->format('d-m-Y'),
-                'jatuh_tempo' => $tempoLimit > 0
-                    ? $tanggalBuat->copy()->addDays($tempoLimit)->format('d-m-Y')
-                    : 'N/A',
+                'tanggal_faktur' => date('d-m-Y', $invoiceTs),
+                'jatuh_tempo' => $dueTs !== null ? date('d-m-Y', $dueTs) : 'N/A',
                 'nilai_faktur' => $nilaiFaktur,
                 'hutang_asing' => $nilaiFaktur - (float) $model->pembayaran,
-                'diff_days' => $tempoLimit > 0
-                    ? $tanggalBuat->copy()->addDays($tempoLimit)->diffInDays(Carbon::parse($request->endDate), false) . ' Hari'
-                    : 'N/A',
+                'diff_days' => $dueTs !== null ? intdiv($endDateTs - $dueTs, 86400) . ' Hari' : 'N/A',
                 'status_faktur' => $model->status_faktur,
                 'officer' => self::displayOfficerName($model->officer) ?: '-',
             ];
@@ -505,8 +469,6 @@ class PiutangFakturTable extends Table
 
         // Paging per grup customer: batas halaman hanya di antara customer,
         // sehingga satu customer tidak pernah terbelah dan subtotalnya utuh.
-        // Halaman diisi grup utuh sampai mendekati target; grup yang lebih
-        // besar dari target menempati halaman sendiri.
         $targetSize = (int) $request->input('length', 10);
         if ($targetSize < 1) {
             $targetSize = 10;
@@ -537,8 +499,8 @@ class PiutangFakturTable extends Table
             'recordsFiltered' => $recordsFiltered,
             'data' => $pages[$pageIndex],
             'summary' => $summary,
-            'filterOptions' => $this->roleOptions($request),
-            'customerOptions' => $this->customerOptions($request),
+            'filterOptions' => $this->roleOptions($request, $base),
+            'customerOptions' => $this->customerOptions($request, $base),
             'paging' => [
                 'page' => $pageIndex,
                 'pages' => count($pages),
