@@ -61,7 +61,7 @@ class PiutangFakturExport implements FromArray, ShouldAutoSize, WithColumnFormat
             }
 
             $this->subtotalRows[] = count($data) + 1;
-            $data[] = ['Total Customer', '', '', $customerAmount, $customerDebt, '', '', ''];
+            $data[] = ['Total Piutang', '', '', $customerAmount, $customerDebt, '', '', ''];
         }
 
         $this->totalRow = count($data) + 1;

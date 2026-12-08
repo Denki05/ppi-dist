@@ -69,7 +69,7 @@
                     </tr>
                 @endforeach
                 <tr class="subtotal">
-                    <td colspan="3" class="subtotal-label">Total Customer</td>
+                    <td colspan="3" class="subtotal-label">Total Piutang</td>
                     <td class="number">{{ number_format($customerAmount, 2, ',', '.') }}</td>
                     <td class="number">{{ number_format($customerDebt, 2, ',', '.') }}</td>
                     <td colspan="3"></td>
