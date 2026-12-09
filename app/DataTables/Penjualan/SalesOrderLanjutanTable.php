@@ -49,6 +49,9 @@ class SalesOrderLanjutanTable extends Table
                         WHEN penjualan_so.created_by = 35 THEN "Erick"
                         WHEN penjualan_so.created_by = 38 THEN "Kumala"
                         WHEN penjualan_so.created_by = 1 THEN "Dev"
+                        WHEN penjualan_so.created_by = 46 THEN "Maya"
+                        WHEN penjualan_so.created_by = 48 THEN "Nurdin"
+                        WHEN penjualan_so.created_by = 45 THEN "Ridwan"
                         ELSE "-"
                     END AS so_created_by
                 '),

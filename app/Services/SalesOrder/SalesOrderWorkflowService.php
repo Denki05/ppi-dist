@@ -20,11 +20,24 @@ class SalesOrderWorkflowService
      */
     public function lanjutkan($salesOrder)
     {
+        // Proforma yang masih berjalan (belum ACC/nota) = SO tetap di jalur proforma.
+        // status_proforma bisa sudah terisi (Aktif/Terbuat/Siap) saat revisi AO masuk;
+        // dulu kondisi CASE 1 memakai status_proforma, sehingga revisi jatuh ke
+        // SO Lanjutan padahal proformanya masih ada (SO tampil dobel di 2 tab).
+        $activeProforma = SalesOrderProforma::where('so_id', $salesOrder->id)
+            ->where('so_lanjutan', 0)
+            ->where('status', '!=', 4)
+            ->first();
+ 
         // CASE 1: PROFORMA (CASH + ESTIMATE) -> MASUK MODUL SO PROFORMA
-        if ($salesOrder->is_estimate == 1 && trim(strtoupper($salesOrder->type_transaction)) == 'CASH' && empty($salesOrder->status_proforma)) {
-            
+        if ($salesOrder->is_estimate == 1
+            && trim(strtoupper($salesOrder->type_transaction)) == 'CASH'
+            && ($activeProforma || empty($salesOrder->status_proforma))) {
+ 
             $salesOrder->is_proforma = 1;
-            $salesOrder->status_proforma = 1;
+            if (empty($salesOrder->status_proforma)) {
+                $salesOrder->status_proforma = 1;
+            }
             $salesOrder->status = 1; // Tetap di tahan di index AWAL
             $salesOrder->save();
 
