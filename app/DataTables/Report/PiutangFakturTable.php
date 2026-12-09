@@ -457,15 +457,44 @@ class PiutangFakturTable extends Table
         ];
 
         $sortable = ['account_customer', 'no_faktur', 'tanggal_faktur', 'jatuh_tempo', 'nilai_faktur', 'hutang_asing', 'diff_days', 'status_faktur', 'officer'];
-        $orderColumn = (int) $request->input('order.0.column', -1);
-        $orderField = $request->input("columns.{$orderColumn}.data");
-        $orderDir = strtolower((string) $request->input('order.0.dir', 'asc')) === 'desc' ? 'desc' : 'asc';
 
-        if ($orderColumn >= 0 && in_array($orderField, $sortable, true)) {
-            $rows = $rows->sortBy(function ($row) use ($orderField) {
-                return $this->sortValue($row[$orderField]);
-            }, SORT_REGULAR, $orderDir === 'desc')->values();
+        // Ikuti seluruh kolom urut yang dikirim DataTables (bukan hanya kolom
+        // pertama), supaya urutan sekunder seperti No. Faktur tetap dipakai.
+        $orders = [];
+        foreach ((array) $request->input('order', []) as $order) {
+            $column = (int) ($order['column'] ?? -1);
+            $field = $column >= 0 ? $request->input("columns.{$column}.data") : null;
+
+            if ($field && in_array($field, $sortable, true)) {
+                $orders[] = [
+                    'field' => $field,
+                    'desc' => strtolower((string) ($order['dir'] ?? 'asc')) === 'desc',
+                ];
+            }
         }
+
+        // usort dipakai (bukan sortBy) agar hasilnya deterministik: pada PHP 7
+        // sortBy tidak stabil sehingga baris dengan customer sama bisa tertukar
+        // dan No. Faktur tidak lagi berurutan.
+        $rows = $rows->values()->all();
+        usort($rows, function ($a, $b) use ($orders) {
+            foreach ($orders as $order) {
+                $result = $this->compareSortValues($order['field'], $a[$order['field']], $b[$order['field']]);
+                if ($result !== 0) {
+                    return $order['desc'] ? -$result : $result;
+                }
+            }
+
+            // Penentu akhir: customer lalu nomor faktur secara natural, supaya
+            // faktur dalam satu customer selalu urut walaupun kolom lain sama.
+            $result = $this->compareSortValues('account_customer', $a['account_customer'], $b['account_customer']);
+            if ($result !== 0) {
+                return $result;
+            }
+
+            return $this->compareSortValues('no_faktur', $a['no_faktur'], $b['no_faktur']);
+        });
+        $rows = collect($rows);
 
         // Paging per grup customer: batas halaman hanya di antara customer,
         // sehingga satu customer tidak pernah terbelah dan subtotalnya utuh.
@@ -507,6 +536,26 @@ class PiutangFakturTable extends Table
                 'total' => $recordsFiltered,
             ],
         ]);
+    }
+
+    /**
+     * Bandingkan dua nilai pada kolom tertentu; No. Faktur dibandingkan
+     * secara natural (6K046 < 6K047 < 6K054 < 6L003).
+     */
+    private function compareSortValues($field, $a, $b)
+    {
+        if ($field === 'no_faktur') {
+            return strnatcasecmp((string) $a, (string) $b);
+        }
+
+        $a = $this->sortValue($a);
+        $b = $this->sortValue($b);
+
+        if ($a == $b) {
+            return 0;
+        }
+
+        return $a < $b ? -1 : 1;
     }
 
     /**
