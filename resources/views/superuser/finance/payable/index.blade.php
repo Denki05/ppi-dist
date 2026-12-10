@@ -77,7 +77,7 @@
                                     <div class="col-md-6">
                                         <div class="form-group">
                                             <div class="input-group d-flex align-items-center">
-                                                <select name="customer_id" id="selectCustomer" class="form-control" style="width: 85%;"></select>
+                                                <select name="member_id" id="selectCustomer" class="form-control" style="width: 85%;"></select>
                                                 <button class="btn btn-danger" type="button" id="resetCustomer">
                                                     <i class="fa fa-times"></i>
                                                 </button>
@@ -178,7 +178,7 @@
                                 <th style="width: 15%;">Payment Code</th>
                                 <th style="width: 15%;">Payment Date</th>
                                 <th style="width: 15%;">Invoice</th>
-                                <th style="width: 20%;">Store</th>
+                                <th style="width: 20%;">Member</th>
                                 <th style="width: 10%;">Total</th>
                                 <th style="width: 10%;">Status</th>
                                 <th style="width: 10%;">Action</th>
@@ -201,7 +201,14 @@
                                 <td>
                                     {{ $code->code ?? '-' }}
                                 </td>
-                                <td>{{ $p->customer->name ?? '-' }} {{ $p->customer->text_kota ?? '-' }}</td>
+                                <td>
+                                    @php
+                                        $firstDetail = $p->payable_detail->first();
+                                        $memberRow = ($firstDetail && $firstDetail->invoice) ? $firstDetail->invoice->customer_other_address : null;
+                                    @endphp
+                                    {{ $memberRow->name ?? '-' }}
+                                    <small class="text-muted d-block">{{ $p->customer->name ?? '-' }} {{ $p->customer->text_kota ?? '' }}</small>
+                                </td>
                                 <td>{{ number_format($p->total, 0, ',', '.') }}</td>
                                 <td>{{ $p->status() }}</td>
                                 <td>
@@ -474,7 +481,7 @@
         });
 
         $('#selectCustomer').select2({
-            placeholder: 'Ketik nama customer...',
+            placeholder: 'Ketik nama member...',
             allowClear: true,
             ajax: {
                 url: "{{ route('superuser.finance.payable.customerSearch') }}",
@@ -487,10 +494,10 @@
                 },
                 processResults: function (data) {
                     return {
-                        results: data.map(function(customer) {
+                        results: data.map(function(member) {
                             return {
-                                id: customer.id,
-                                text: `${customer.name} ${customer.text_kota}`
+                                id: member.id,
+                                text: `${member.name} - ${member.store_name} (${member.text_kota})`
                             };
                         })
                     };
@@ -500,7 +507,7 @@
         });
 
         $('#selectCustomer').on('change', function(){
-            let customerId = $(this).val();
+            let memberId = $(this).val();
 
             $('#detail_invoice_id').val('');
             $('#info_tagihan').val('');
@@ -508,8 +515,10 @@
             $('#payment_amount').val('');
             $('#balance_checkbox').prop('disabled', true).prop('checked', false);
             
-            if (customerId) {
-                $.get("{{ route('superuser.finance.payable.unpaidInvoices') }}",{customer_id: customerId},function(res){
+            if (memberId) {
+                logPayableStep('start', { member_id: memberId });
+
+                $.get("{{ route('superuser.finance.payable.unpaidInvoices') }}",{member_id: memberId},function(res){
                     let rows = '';
                     if(res.length > 0){
                         res.forEach(item=>{
@@ -531,15 +540,17 @@
                         });
                         $('#invoice_table tbody').html(rows);
                     }else{
-                        $('#invoice_table tbody').html('<tr><td colspan="5" class="text-center">Tidak ada invoice yang belum dibayar.</td></tr>');
+                        $('#invoice_table tbody').html('<tr><td colspan="6" class="text-center">Tidak ada invoice yang belum dibayar.</td></tr>');
                     }
                 });
             } else {
-                $('#invoice_table tbody').html('<tr><td colspan="5" class="text-center">Silahkan cari customer terlebih dahulu.</td></tr>');
+                $('#invoice_table tbody').html('<tr><td colspan="6" class="text-center">Silahkan cari member terlebih dahulu.</td></tr>');
             }
         });
 
         $('#resetCustomer').on('click', function(){
+            let previousMemberId = $('#selectCustomer').val();
+
             $('#selectCustomer').val(null).trigger('change');
             
             $('#detail_invoice_id').val('');
@@ -555,10 +566,14 @@
 
             // Reset the button's state to unlocked
            
-            
+             
             $('#balance_checkbox').prop('checked', false).prop('disabled', true);
 
             $('#status_span').addClass('d-none');
+
+            if (previousMemberId) {
+                logPayableStep('reset', { member_id: previousMemberId });
+            }
         });
 
         var table = $('#invoice_table').DataTable({
@@ -632,14 +647,28 @@
         // penampung data sementara
         let draftData = {
             _token: $('meta[name="csrf-token"]').attr("content"),
-            customer_id: null,
+            member_id: null,
             pay_date: null,
             note: null,
             repeater: [] // menampung banyak invoice
         };
 
+        // Catat langkah user ke Log Activity. "Proses" hanya menyimpan draft di
+        // browser dan belum masuk database, jadi kalau user lupa klik Settel
+        // sebelumnya tidak ada jejak sama sekali.
+        function logPayableStep(event, payload) {
+            $.ajax({
+                url: "{{ route('superuser.finance.payable.log_draft') }}",
+                method: "POST",
+                data: $.extend({
+                    _token: $('meta[name="csrf-token"]').attr("content"),
+                    event: event
+                }, payload || {})
+            });
+        }
+
         $("#prosesBtn").on("click", function () {
-            let customerId = $('#selectCustomer').val();
+            let memberId = $('#selectCustomer').val();
             let payDate = $('#pay_date').val();
             let invoiceId = $('#detail_invoice_id').val();
             let note = $('#note').val();
@@ -648,7 +677,7 @@
             let totalTagihan = cleanRupiah($('#detail_invoice_total').val());
             let saldoSisa = cleanRupiah($('#saldo_sisa').val());
 
-            if (!customerId || !payDate || !invoiceId || (paymentAmount <= 0 && !isBalanced)) {
+            if (!memberId || !payDate || !invoiceId || (paymentAmount <= 0 && !isBalanced)) {
                 alert('Mohon lengkapi data pembayaran dengan benar!');
                 return;
             }
@@ -661,8 +690,8 @@
             }
 
             // kalau data baru, set header
-            if (!draftData.customer_id) {
-                draftData.customer_id = customerId;
+            if (!draftData.member_id) {
+                draftData.member_id = memberId;
                 draftData.pay_date = payDate;
                 draftData.note = note;
             }
@@ -697,6 +726,13 @@
             // aktifkan tombol settel
             $("#settelBtn").prop("disabled", false);
 
+            // catat langkah draft (belum settle) ke Log Activity
+            logPayableStep('draft', {
+                member_id: memberId,
+                invoice_id: invoiceId,
+                payable: amountToPay
+            });
+
             alert("Invoice berhasil diproses sementara. Klik Settel untuk simpan ke database.");
         });
 
@@ -716,7 +752,7 @@
                         // reset draft
                         draftData = {
                             _token: $('meta[name="csrf-token"]').attr("content"),
-                            customer_id: null,
+                            member_id: null,
                             pay_date: null,
                             note: null,
                             repeater: []

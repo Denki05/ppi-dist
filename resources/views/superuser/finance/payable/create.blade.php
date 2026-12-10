@@ -29,9 +29,9 @@
             <div class="row">
                 <div class="col">
                     <div class="form-group">
-                        <label>Account Customer</label>
-                        <input type="text" class="form-control" value="{{ $customer->name }} {{ $customer->text_kota }}" readonly>
-                        <input type="hidden" name="customer_id" id="customer_id" value="{{ $customer->id }}">
+                        <label>Member</label>
+                        <input type="text" class="form-control" value="{{ $member->name }} - {{ $customer->name ?? '-' }} ({{ $member->text_kota }})" readonly>
+                        <input type="hidden" name="member_id" id="member_id" value="{{ $member->id }}">
                     </div>
                 </div>
                 <div class="col">
@@ -64,7 +64,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($customer->do as $index => $row)
+                        @forelse($member->do as $index => $row)
                             @if($row->invoicing && ($remaining = $row->invoicing->grand_total_idr - $row->invoicing->payable_detail->sum('total')) > 0)
                                 <tr>
                                     <input type="hidden" name="repeater[{{ $index }}][invoice_id]" value="{{ $row->invoicing->id }}">

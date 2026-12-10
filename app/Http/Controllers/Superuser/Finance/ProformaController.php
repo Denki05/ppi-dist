@@ -54,7 +54,9 @@ class ProformaController extends Controller
 
         $proforma = SoProforma::get();
         $customer = Customer::get();
-        $member = CustomerOtherAddress::get();
+        $member = CustomerOtherAddress::with('store:id,name')
+            ->where('status', CustomerOtherAddress::STATUS['ACTIVE'])
+            ->get();
         $data = [
             'proforma' => $proforma,
             'customer' => $customer,

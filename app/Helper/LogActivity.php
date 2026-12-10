@@ -9,13 +9,18 @@ class LogActivity
 {
     public static function addToLog($subject)
     {
+        // Login superuser memakai guard 'superuser', sedangkan auth()->id()
+        // membaca guard default 'web'. Tanpa fallback ini user_id log salah
+        // (selalu 1) walaupun user sedang login.
+        $userId = auth('superuser')->id() ?: auth()->id() ?: 1;
+
         $log = [
             'subject' => $subject,
             'url' => Request::fullUrl(),
             'method' => Request::method(),
             'ip' => Request::ip(),
             'agent' => Request::header('user-agent'),
-            'user_id' => auth()->check() ? auth()->user()->id : 1,
+            'user_id' => $userId,
         ];
 
         // Handle any potential exceptions

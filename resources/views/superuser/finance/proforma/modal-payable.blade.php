@@ -13,10 +13,10 @@
         <div class="row">
           <div class="col-12">
             <div class="form-group">
-              <label id="select_do">Select Customer<span class="text-danger">*</span></label>
-              <select class="form-control js-select2" name="customer_id" id="select_customer" style="width: 100%;">
-                @foreach($customer as $index => $row)
-                  <option value="{{$row->id}}">{{$row->name}}</option>
+              <label id="select_do">Select Member<span class="text-danger">*</span></label>
+              <select class="form-control js-select2" name="member_id" id="select_customer" style="width: 100%;">
+                @foreach($member as $index => $row)
+                  <option value="{{$row->id}}">{{$row->name}} - {{ $row->store->name ?? '-' }}</option>
                 @endforeach
               </select>
             </div>

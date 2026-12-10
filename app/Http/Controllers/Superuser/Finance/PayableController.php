@@ -53,6 +53,66 @@ class PayableController extends Controller
         });
     }
 
+    /**
+     * ID user yang sedang login pada guard aplikasi.
+     *
+     * Login superuser memakai guard 'superuser', sedangkan Auth::id() membaca
+     * guard default 'web' (provider-nya tidak dipakai aplikasi ini) sehingga
+     * bisa NULL. Nilai NULL pada kolom NOT NULL seperti payable_history.acc_by
+     * membuat seluruh transaksi payable gagal dan ter-rollback.
+     */
+    private function currentUserId()
+    {
+        return Auth::guard('superuser')->id() ?: Auth::id();
+    }
+
+    /**
+     * Catat aktivitas per langkah pada form pembayaran (FAT > Payable).
+     *
+     * Form pembayaran menyimpan invoice ke draft di browser dulu ("Proses"),
+     * baru benar-benar masuk database saat tombol "Settel" ditekan. Kalau user
+     * lupa menekan Settel, sebelumnya tidak ada jejak sama sekali. Endpoint ini
+     * mencatat langkah mulai input, draft per invoice, dan reset, sehingga di
+     * Log Activity kelihatan sampai langkah mana user berhenti.
+     */
+    public function logDraft(Request $request)
+    {
+        $data = $request->validate([
+            'event' => 'required|in:start,draft,reset',
+            'member_id' => 'nullable|exists:master_customer_other_addresses,id',
+            'invoice_id' => 'nullable|exists:finance_invoicing,id',
+            'payable' => 'nullable|numeric',
+        ]);
+
+        $member = !empty($data['member_id'])
+            ? CustomerOtherAddress::find($data['member_id'])
+            : null;
+
+        $memberLabel = $member
+            ? $member->name . ($member->text_kota ? ' (' . $member->text_kota . ')' : '')
+            : '-';
+
+        if ($data['event'] === 'start') {
+            $subject = 'Payable INPUT: mulai input member ' . $memberLabel;
+        } elseif ($data['event'] === 'reset') {
+            $subject = 'Payable INPUT dibatalkan/direset: member ' . $memberLabel;
+        } else {
+            $invoice = Invoicing::find($data['invoice_id']);
+
+            if (!$invoice) {
+                return response()->json(['success' => false, 'message' => 'Invoice tidak ditemukan.'], 404);
+            }
+
+            $subject = 'Payable DRAFT (belum settle): Invoice ' . $invoice->code
+                . ' | ' . $memberLabel
+                . ' | Rp ' . number_format((float) ($data['payable'] ?? 0), 0, ',', '.');
+        }
+
+        LogActivity::addToLog(\Illuminate\Support\Str::limit($subject, 180));
+
+        return response()->json(['success' => true]);
+    }
+
     public function json(Request $request, PayableTable $datatable)
     {
         return $datatable->build($request);
@@ -136,7 +196,7 @@ class PayableController extends Controller
 
         // Menggunakan eager loading untuk memuat relasi yang diperlukan (customer, payable_details, dan invoice)
         // dalam jumlah query yang minimal. Ini akan sangat meningkatkan performa.
-        $data['payable'] = Payable::with(['customer', 'payable_detail.invoice'])
+        $data['payable'] = Payable::with(['customer', 'payable_detail.invoice.customer_other_address'])
                                     ->orderBy('created_at', 'DESC')
                                     ->get();
 
@@ -159,15 +219,30 @@ class PayableController extends Controller
                 return redirect()->route('superuser.index')->with('error','Anda tidak punya akses untuk membuka menu terkait');
             }
         }
-        if(empty($request->input('customer_id'))){
-            return redirect()->route('superuser.finance.payable.index')->with('error','Tidak ada customer yang dipilih');
+        $member = null;
+
+        if ($request->filled('member_id')) {
+            $member = CustomerOtherAddress::with('store')
+                ->where('status', CustomerOtherAddress::STATUS['ACTIVE'])
+                ->find($request->input('member_id'));
+        } elseif ($request->filled('customer_id')) {
+            // kompatibilitas tautan lama: pakai member default store
+            $member = CustomerOtherAddress::with('store')
+                ->where('status', CustomerOtherAddress::STATUS['ACTIVE'])
+                ->where('customer_id', $request->input('customer_id'))
+                ->orderByDesc('member_default')
+                ->first();
+        } else {
+            return redirect()->route('superuser.finance.payable.index')->with('error','Tidak ada member yang dipilih');
         }
-        $customer = Customer::where('id', $request->input('customer_id'))->first();
-        if(empty($customer)){
-            return redirect()->route('superuser.finance.payable.index')->with('error','Customer tidak ditemukan');
+
+        if (empty($member)) {
+            return redirect()->route('superuser.finance.payable.index')->with('error','Member tidak ditemukan');
         }
+
         $data = [
-            'customer' => $customer
+            'member' => $member,
+            'customer' => $member->store,
         ];
         return view($this->view."create", $data);
     }
@@ -177,7 +252,7 @@ class PayableController extends Controller
         $post = $request->all();
 
         $validator = Validator::make($post, [
-            'customer_id' => 'required|exists:master_customers,id',
+            'member_id' => 'required|exists:master_customer_other_addresses,id',
             'pay_date' => 'required|date',
             'repeater' => 'required|array',
             'repeater.*.invoice_id' => 'required|exists:finance_invoicing,id',
@@ -192,6 +267,24 @@ class PayableController extends Controller
                 'errors' => $validator->errors()
             ], 422);
         }
+
+        $member = CustomerOtherAddress::where('status', CustomerOtherAddress::STATUS['ACTIVE'])
+            ->find($post['member_id']);
+
+        if (!$member) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Member tidak ditemukan atau tidak aktif.'
+            ], 400);
+        }
+
+        // Header payable tetap menyimpan store; store diturunkan dari member
+        $post['customer_id'] = $member->customer_id;
+
+        // Guard login aplikasi adalah 'superuser'. Auth::id() membaca guard
+        // default 'web' sehingga bisa NULL dan membuat insert payable_history
+        // (kolom acc_by NOT NULL) gagal lalu seluruh transaksi di-rollback.
+        $auth_id = $this->currentUserId();
 
         DB::beginTransaction();
         try {
@@ -221,11 +314,12 @@ class PayableController extends Controller
                     ], 404);
                 }
 
-                if ($get_invoice->customer_id != $post['customer_id']) {
+                if ($get_invoice->customer_other_address_id != $member->id
+                    || $get_invoice->customer_id != $member->customer_id) {
                     DB::rollBack();
                     return response()->json([
                         'success' => false,
-                        'message' => "Invoice {$get_invoice->code} tidak sesuai customer"
+                        'message' => "Invoice {$get_invoice->code} tidak sesuai member"
                     ], 400);
                 }
 
@@ -267,6 +361,7 @@ class PayableController extends Controller
             // FASE 2: SEMUA VALID -> BARU INSERT SATU-SATU
             // =========================================================
             $totalPayable = 0;
+            $created_payables = [];
 
             foreach ($validated_items as $item) {
                 $get_invoice   = $item['invoice'];
@@ -280,7 +375,7 @@ class PayableController extends Controller
                     'pay_date' => Carbon::parse($post['pay_date']),
                     'note' => $post['note'] ?? null,
                     'status' => 2,
-                    'created_by' => Auth::id(),
+                    'created_by' => $auth_id,
                     'total' => $input_payable,
                 ]);
 
@@ -290,7 +385,7 @@ class PayableController extends Controller
                     'total' => $input_payable,
                     'prev_account_receivable' => $sisa,
                     'remaining_account_receivable' => $is_balanced ? 0 : ($sisa - $input_payable),
-                    'created_by' => Auth::id(),
+                    'created_by' => $auth_id,
                 ]);
 
                 $totalPayable += $input_payable;
@@ -311,15 +406,34 @@ class PayableController extends Controller
                     'invoice_code' => $get_invoice->code,
                     'payable_code' => $payable->code,
                     'customer_other_address_id' => $get_invoice->customer_other_address_id,
-                    'acc_by' => Auth::id(),
+                    'acc_by' => $auth_id,
                     'created_by' => $payable->created_by,
                 ]);
+
+                $created_payables[] = [
+                    'payable_code' => $payable->code,
+                    'invoice_code' => $get_invoice->code,
+                    'total' => $input_payable,
+                ];
 
                 // Catatan: TIDAK ADA lagi $payable->update(['total' => $totalPayable])
                 // di luar loop. Tiap payable header sudah benar dari create() di atas.
             }
 
             DB::commit();
+
+            // Catat aktivitas input pembayaran. Sebelumnya store() tidak pernah
+            // menulis log; hanya approve() yang menulis, padahal store() langsung
+            // menyimpan status ACC sehingga approve() tidak dijalankan.
+            foreach ($created_payables as $created) {
+                LogActivity::addToLog(\Illuminate\Support\Str::limit(
+                    'Payable SETTLE: ' . $created['payable_code']
+                    . ' | Invoice ' . $created['invoice_code']
+                    . ' | Member ' . $member->name
+                    . ' | Rp ' . number_format((float) $created['total'], 0, ',', '.'),
+                    180
+                ));
+            }
 
             return response()->json([
                 'success' => true,
@@ -329,6 +443,14 @@ class PayableController extends Controller
         } catch (\Throwable $e) {
             DB::rollBack();
             Log::error('Payable creation failed: ' . $e->getMessage());
+
+            if ($member) {
+                LogActivity::addToLog(\Illuminate\Support\Str::limit(
+                    'Payable SETTLE GAGAL: Member ' . $member->name
+                    . ' | ' . $e->getMessage(),
+                    180
+                ));
+            }
 
             return response()->json([
                 'success' => false,
@@ -444,14 +566,14 @@ class PayableController extends Controller
         
                         $detail->total = $payableAmount;
                         $detail->prev_account_receivable = $invoice->grand_total_idr - $payableAmount;
-                        $detail->updated_by = Auth::id();
+                        $detail->updated_by = $this->currentUserId();
                         $detail->save();
         
                         $totalPayable += $payableAmount;
                     }
 
                     $payment->total = $totalPayable;
-                    $payment->updated_by = Auth::id();
+                    $payment->updated_by = $this->currentUserId();
                     if ($payment->save()) {
                         DB::commit();
     
@@ -501,7 +623,7 @@ class PayableController extends Controller
         try {
             // Update status payable
             $payable->status = Payable::STATUS['ACC'];
-            $payable->updated_by = Auth::id();
+            $payable->updated_by = $this->currentUserId();
 
             if (!$payable->save()) {
                 throw new \Exception("Gagal menyimpan perubahan pada Payable.");
@@ -539,7 +661,7 @@ class PayableController extends Controller
                 'invoice_code' => $get_invoice->code,
                 'payable_code' => $payable->code,
                 'customer_other_address_id' => $get_invoice->customer_other_address_id,
-                'acc_by' => Auth::id(),
+                'acc_by' => $this->currentUserId(),
                 'created_by' => $payable->created_by,
             ]);
 
@@ -554,7 +676,7 @@ class PayableController extends Controller
             LogActivity::addToLog('Approved Payable: ' . $payable->code . '| Invoice: '. $get_invoice->code);
 
             // Logging
-            Log::info("Payable {$payable->code} approved by user " . Auth::id());
+            Log::info("Payable {$payable->code} approved by user " . $this->currentUserId());
 
             // add notif
             $userIds = [32, 33];
@@ -761,7 +883,7 @@ class PayableController extends Controller
                             'total' => $input_payment,
                             'prev_account_receivable' => $get_detail->prev_account_receivable,
                             'remaining_account_receivable' => $sisa,
-                            'updated_by' => Auth::id(),
+                            'updated_by' => $this->currentUserId(),
                         ];
 
                         $update_detail = PayableDetail::where('id', $key["payable_detail_id"])->update($data);
@@ -871,8 +993,15 @@ class PayableController extends Controller
 
     public function unpaidInvoices(Request $request)
     {
+        $member = CustomerOtherAddress::where('status', CustomerOtherAddress::STATUS['ACTIVE'])
+            ->find($request->member_id);
+
+        if (!$member) {
+            return response()->json([]);
+        }
+
         $invoices = Invoicing::with(['do.so', 'payable_detail'])
-            ->where('customer_id', $request->customer_id)
+            ->where('customer_other_address_id', $member->id)
             ->get();
 
         $rows = [];
@@ -1048,19 +1177,26 @@ class PayableController extends Controller
     {
         $query = $request->get('query');
 
-        $customers = Customer::where(function($q) use ($query) {
+        $members = CustomerOtherAddress::with('store:id,name')
+            ->where('status', CustomerOtherAddress::STATUS['ACTIVE'])
+            ->where(function($q) use ($query) {
                 $q->where('name', 'like', "%{$query}%")
                 ->orWhere('text_kota', 'like', "%{$query}%");
             })
             ->limit(10)
-            ->get(['id','name','text_kota']);
+            ->get(['id','customer_id','name','text_kota'])
+            ->map(function($item){
+                // tampilkan nama member + store agar member bernama sama di store berbeda tidak tertukar
+                return [
+                    'id'           => $item->id,
+                    'customer_id'  => $item->customer_id,
+                    'name'         => $item->name,
+                    'text_kota'    => $item->text_kota,
+                    'store_name'   => $item->store->name ?? '-',
+                    'display_name' => $item->name . ' - ' . ($item->store->name ?? '-') . ' (' . $item->text_kota . ')',
+                ];
+            });
 
-        // gabungkan nama + kota untuk ditampilkan
-        $customers->transform(function($item){
-            $item->display_name = $item->name . '  ' . $item->text_kota;
-            return $item;
-        });
-
-        return response()->json($customers);
+        return response()->json($members);
     }
 }

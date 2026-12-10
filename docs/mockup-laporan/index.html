@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — Menu Laporan (PPI)</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --ink:#1e293b; --muted:#64748b; --line:#e2e8f0;
+    --brand:#2563eb; --brand-soft:#eff6ff; --ok:#16a34a; --warn:#ea580c; --pink:#db2777; --teal:#0f766e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+  .topbar{background:#fff;border-bottom:1px solid var(--line);height:56px;display:flex;align-items:center;gap:24px;padding:0 24px;position:sticky;top:0;z-index:5}
+  .logo{font-weight:700;color:var(--brand);letter-spacing:.3px}
+  .nav a{color:var(--muted);text-decoration:none;padding:18px 4px;border-bottom:2px solid transparent;cursor:pointer}
+  .nav a.active{color:var(--ink);border-color:var(--brand);font-weight:600}
+  .spacer{flex:1}
+  .user{display:flex;align-items:center;gap:8px;color:var(--muted)}
+  .avatar{width:32px;height:32px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-weight:700}
+  .wrap{max-width:1200px;margin:0 auto;padding:24px}
+  .crumb{color:var(--muted);font-size:13px;margin-bottom:6px}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer;color:var(--ink)}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .btn.ghost{border-color:transparent;color:var(--brand)}
+  .btn.xls{color:var(--ok)} .btn.pdf{color:#dc2626}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+  .chip{padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:13px}
+  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .search{width:280px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font:inherit}
+  .toolbar{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+  .cat{border-top:4px solid var(--c);}
+  .cat-h{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .ico{width:36px;height:36px;border-radius:10px;background:var(--c);color:#fff;display:grid;place-items:center;font-size:15px}
+  .cat-h b{font-size:15px} .cat-h small{display:block;color:var(--muted);font-size:12px}
+  .item{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;margin:0 -10px;border-radius:8px;cursor:pointer;color:var(--ink)}
+  .item:hover{background:var(--brand-soft)}
+  .item span.arrow{color:#cbd5e1}
+  .tag{font-size:11px;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:var(--muted)}
+  .tag.new{background:#dcfce7;color:#166534}
+  .hidden{display:none !important}
+  .note{margin-top:20px;padding:12px 14px;border-left:3px solid var(--warn);background:#fff7ed;border-radius:8px;color:#7c2d12;font-size:13px}
+
+  /* report view */
+  .filters{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+  input,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+  .actions{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .kpi small{color:var(--muted);font-size:12px}
+  .kpi b{display:block;font-size:20px;margin-top:4px}
+  .kpi em{font-style:normal;font-size:12px;color:var(--ok)}
+  table{width:100%;border-collapse:collapse;background:#fff}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+  th{background:#f8fafc;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.3px;position:sticky;top:0}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .tablebox{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .tablebox .scroll{max-height:320px;overflow:auto}
+  .pager{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;color:var(--muted);font-size:13px}
+  .badge-ok{color:var(--ok);font-weight:600}
+  .badge-warn{color:var(--warn);font-weight:600}
+  @media (max-width:900px){.filters,.kpis{grid-template-columns:1fr 1fr}.search{width:100%}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">PPI</div>
+  <nav class="nav">
+    <a>Master</a><a>Penjualan</a><a>Gudang</a><a>Finance</a><a class="active">Laporan</a><a>Pengaturan</a>
+  </nav>
+  <div class="spacer"></div>
+  <div class="user"><div class="avatar">NS</div> Nia · Management</div>
+</header>
+
+<!-- ============ VIEW 1: HUB LAPORAN ============ -->
+<main class="wrap" id="hub">
+  <div class="crumb">Beranda / Laporan</div>
+  <h1>Pusat Laporan</h1>
+  <p class="sub">Laporan yang tampil sudah disaring sesuai divisi dan hak akses Anda.</p>
+
+  <div class="toolbar">
+    <input class="search" placeholder="Cari laporan… (mis. piutang, omset, pengiriman)" id="q" oninput="filterHub()">
+    <div class="chips" id="chips">
+      <span class="chip on" data-div="all" onclick="setDiv(this)">Semua</span>
+      <span class="chip" data-div="Finance" onclick="setDiv(this)">Finance</span>
+      <span class="chip" data-div="Sales" onclick="setDiv(this)">Sales</span>
+      <span class="chip" data-div="Warehouse" onclick="setDiv(this)">Warehouse</span>
+      <span class="chip" data-div="Management" onclick="setDiv(this)">Management</span>
+    </div>
+  </div>
+
+  <div class="grid" id="grid">
+
+    <section class="card cat" style="--c:#2563eb" data-cat="Accounting" data-div="Finance Management">
+      <div class="cat-h"><div class="ico"><i>📊</i></div><div><b>Accounting</b><small>Pajak &amp; pendapatan</small></div></div>
+      <div class="item" data-name="unifra jual" onclick="openReport('Unifra — Jual')">Unifra · Jual <span class="arrow">›</span></div>
+      <div class="item" data-name="unifra beli" onclick="openReport('Unifra — Beli')">Unifra · Beli <span class="arrow">›</span></div>
+      <div class="item" data-name="pendapatan" onclick="openReport('Laporan Pendapatan')">Laporan Pendapatan <span class="arrow">›</span></div>
+    </section>
+
+    <section class="card cat" style="--c:#16a34a" data-cat="Finance" data-div="Finance Management">
+      <div class="cat-h"><div class="ico"><i>💰</i></div><div><b>Finance</b><small>Cashback, pembayaran, piutang</small></div></div>
+      <div class="item" data-name="cashback" onclick="openReport('Araya — Cashback')">Araya · Cashback <span class="arrow">›</span></div>
+      <div class="item" data-name="pembayaran" onclick="openReport('Laporan Pembayaran')">Laporan Pembayaran <span class="arrow">›</span></div>
+      <div class="item" data-name="piutang faktur" onclick="openReport('Piutang Faktur')">Piutang Faktur <span class="arrow">›</span></div>
+    </section>
+
+    <section class="card cat" style="--c:#ea580c" data-cat="Operasional" data-div="Sales Warehouse Management">
+      <div class="cat-h"><div class="ico"><i>🚚</i></div><div><b>Operasional</b><small>Customer, produk, pengiriman</small></div></div>
+      <div class="item" data-name="customer produk" onclick="openReport('Customer — Produk')">Customer · Produk <span class="arrow">›</span></div>
+      <div class="item" data-name="zoning" onclick="openReport('Customer — Zoning')">Customer · Zoning <span class="arrow">›</span></div>
+      <div class="item" data-name="penjualan" onclick="openReport('Penjualan')">Penjualan <span class="arrow">›</span></div>
+      <div class="item" data-name="produk penjualan tertinggi" onclick="openReport('Produk Penjualan Tertinggi')">Produk Terlaris <span class="arrow">›</span></div>
+      <div class="item" data-name="pengiriman" onclick="openReport('Laporan Pengiriman')">Laporan Pengiriman <span class="tag new">baru dirapikan</span></div>
+    </section>
+
+    <section class="card cat" style="--c:#7c3aed" data-cat="Management" data-div="Management Developer">
+      <div class="cat-h"><div class="ico"><i>🧭</i></div><div><b>Management</b><small>Kinerja &amp; forecasting</small></div></div>
+      <div class="item" data-name="login gps" onclick="openReport('Login GPS')">Login GPS <span class="arrow">›</span></div>
+      <div class="item" data-name="forecasting" onclick="openReport('Forecasting Principle')">Forecasting Principle <span class="arrow">›</span></div>
+      <div class="item" data-name="register customer" onclick="openReport('Register Customer')">Register Customer <span class="arrow">›</span></div>
+      <div class="item" data-name="omset sales" onclick="openReport('Omset Sales')">Omset Sales <span class="arrow">›</span></div>
+      <div class="item" data-name="kinerja sales" onclick="openReport('Kinerja Sales')">Kinerja Sales <span class="arrow">›</span></div>
+      <div class="item" data-name="uv" onclick="openReport('UV')">UV <span class="arrow">›</span></div>
+    </section>
+
+  </div>
+
+  <div class="note">
+    <b>Catatan mockup:</b> Tab "Divisi" di atas hanya simulasi. Di aplikasi nyata, kategori dan item yang tidak berhak diakses
+    tidak dirender sama sekali. Tautan "Customer History", "Summary Customer" dan "Produk – Material" yang sebelumnya kosong/duplikat dihapus atau digabung.
+  </div>
+</main>
+
+<!-- ============ VIEW 2: CONTOH HALAMAN REPORT ============ -->
+<main class="wrap hidden" id="report">
+  <div class="crumb"><a href="#" onclick="backHub();return false;" style="color:var(--brand);text-decoration:none">Laporan</a> / <span id="rname">Penjualan</span></div>
+  <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap">
+    <div>
+      <h1 id="rtitle">Penjualan</h1>
+      <p class="sub">Ringkasan omset per periode. Terakhir diperbarui: 07 Des 2026, 09:15</p>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn xls">Excel</button>
+      <button class="btn pdf">PDF</button>
+      <button class="btn">Cetak</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="filters">
+      <div><label>Periode dari</label><input type="date" value="2026-12-01"></div>
+      <div><label>Periode sampai</label><input type="date" value="2026-12-07"></div>
+      <div><label>Customer</label><select><option>Semua customer</option></select></div>
+      <div><label>Brand</label><select><option>Semua brand</option></select></div>
+    </div>
+    <div class="actions">
+      <span style="color:var(--muted);font-size:13px">Filter aktif: Periode 01–07 Des 2026</span>
+      <div style="display:flex;gap:8px">
+        <button class="btn ghost">Reset</button>
+        <button class="btn primary">Terapkan</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><small>Total omset</small><b>Rp 1,28 M</b><em>▲ 12% vs periode lalu</em></div>
+    <div class="kpi"><small>Jumlah faktur</small><b>146</b><em>▲ 4%</em></div>
+    <div class="kpi"><small>Customer aktif</small><b>58</b><em>▲ 3</em></div>
+    <div class="kpi"><small>Rata-rata per faktur</small><b>Rp 8,8 jt</b><em style="color:#dc2626">▼ 2%</em></div>
+  </div>
+
+  <div class="tablebox">
+    <div class="pager" style="border-bottom:1px solid var(--line)">
+      <span>Menampilkan 1–8 dari 146 baris</span>
+      <input style="width:220px" placeholder="Cari di tabel…">
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Tanggal</th><th>No. Faktur</th><th>Customer</th><th>Brand</th><th>Sales</th><th class="num">Qty</th><th class="num">Total</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>07/12/2026</td><td>INV-26-0912</td><td>Toko Maju Jaya</td><td>Brand A</td><td>Rizky</td><td class="num">24</td><td class="num">Rp 4.820.000</td><td class="badge-ok">Lunas</td></tr>
+          <tr><td>06/12/2026</td><td>INV-26-0908</td><td>CV Sumber Rejeki</td><td>Brand B</td><td>Dewi</td><td class="num">10</td><td class="num">Rp 1.350.000</td><td class="badge-warn">Belum lunas</td></tr>
+          <tr><td>06/12/2026</td><td>INV-26-0905</td><td>Toko Sinar Baru</td><td>Brand A</td><td>Andi</td><td class="num">6</td><td class="num">Rp 980.000</td><td class="badge-ok">Lunas</td></tr>
+          <tr><td>05/12/2026</td><td>INV-26-0899</td><td>UD Berkah</td><td>Brand C</td><td>Rizky</td><td class="num">40</td><td class="num">Rp 7.200.000</td><td class="badge-ok">Lunas</td></tr>
+          <tr><td>05/12/2026</td><td>INV-26-0894</td><td>Toko Mega</td><td>Brand A</td><td>Dewi</td><td class="num">12</td><td class="num">Rp 2.110.000</td><td class="badge-warn">Belum lunas</td></tr>
+          <tr><td>04/12/2026</td><td>INV-26-0890</td><td>PT Nusantara</td><td>Brand B</td><td>Andi</td><td class="num">18</td><td class="num">Rp 3.640.000</td><td class="badge-ok">Lunas</td></tr>
+          <tr><td>03/12/2026</td><td>INV-26-0881</td><td>Toko Sejahtera</td><td>Brand C</td><td>Rizky</td><td class="num">4</td><td class="num">Rp 720.000</td><td class="badge-ok">Lunas</td></tr>
+          <tr><td>02/12/2026</td><td>INV-26-0876</td><td>CV Makmur</td><td>Brand A</td><td>Dewi</td><td class="num">9</td><td class="num">Rp 1.890.000</td><td class="badge-warn">Belum lunas</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="pager" style="border-top:1px solid var(--line)">
+      <span>Halaman 1 dari 19</span>
+      <span>‹ &nbsp; 1 2 3 … 19 &nbsp; ›</span>
+    </div>
+  </div>
+</main>
+
+<script>
+  let currentDiv = 'all';
+  function setDiv(el){
+    document.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));
+    el.classList.add('on');
+    currentDiv = el.dataset.div;
+    filterHub();
+  }
+  function filterHub(){
+    const q = document.getElementById('q').value.toLowerCase().trim();
+    document.querySelectorAll('#grid .cat').forEach(cat=>{
+      const divOk = currentDiv==='all' || cat.dataset.div.includes(currentDiv);
+      let anyVisible = false;
+      cat.querySelectorAll('.item').forEach(it=>{
+        const ok = !q || it.dataset.name.includes(q) || it.textContent.toLowerCase().includes(q);
+        it.classList.toggle('hidden', !ok);
+        if(ok) anyVisible = true;
+      });
+      cat.classList.toggle('hidden', !(divOk && anyVisible));
+    });
+  }
+  function openReport(name){
+    document.getElementById('hub').classList.add('hidden');
+    document.getElementById('report').classList.remove('hidden');
+    document.getElementById('rname').textContent = name;
+    document.getElementById('rtitle').textContent = name;
+    window.scrollTo(0,0);
+  }
+  function backHub(){
+    document.getElementById('report').classList.add('hidden');
+    document.getElementById('hub').classList.remove('hidden');
+  }
+</script>
+</body>
+</html>

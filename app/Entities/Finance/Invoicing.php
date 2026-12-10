@@ -43,6 +43,9 @@ class Invoicing extends Model
     public function payable_detail(){
     	return $this->hasMany('App\Entities\Finance\PayableDetail','invoice_id');
     }
+    public function customer_other_address(){
+    	return $this->BelongsTo('App\Entities\Master\CustomerOtherAddress','customer_other_address_id','id');
+    }
     public function getGrandTotalIdrAttribute($value)
     {
         return floatval($value);
