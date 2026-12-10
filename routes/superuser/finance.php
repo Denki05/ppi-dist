@@ -25,6 +25,7 @@ Route::group([
         Route::get('/{id}/history_payable', 'InvoicingController@history_payable')->name('history_payable');
         Route::get('/json', 'InvoicingController@json')->name('json');
         Route::get('/json2', 'InvoicingController@json2')->name('json2');
+        Route::get('/filter-options', 'InvoicingController@filterOptions')->name('filterOptions');
         Route::get('/export/piutang-faktur/pdf', 'InvoicingController@exportPiutangFakturPdf')->name('exportPiutangFakturPdf');
         Route::get('/export/piutang-faktur/excel', 'InvoicingController@exportPiutangFakturExcel')->name('exportPiutangFakturExcel');
         Route::get('/missing', 'InvoicingController@missingInvoices')->name('missing');

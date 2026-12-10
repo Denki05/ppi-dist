@@ -21,13 +21,16 @@
   <body>
     <div class="container-scroller">
       <div class="horizontal-menu">
+        @if(!request()->boolean('embed'))
         @include('superuser.component.menu')
+        @endif
       </div>
       <main id="main-container">
         <div class="content">
           @yield('content')
         </div>
       </main>
+      @if(!request()->boolean('embed'))
       <footer id="page-footer" class="opacity-1">
         <div class="content font-size-xs clearfix">
           <div class="float-left">
@@ -38,13 +41,14 @@
           </div>
         </div>
       </footer>
+      @endif
     </div>
     @yield('modal')
     <script>
       var base_url = "{{ url('/') }}";
     </script>
     @include('superuser.asset.js')
-    @if(Auth::guard('superuser')->check())
+    @if(Auth::guard('superuser')->check() && !request()->boolean('embed'))
       <script src="{{ asset('utility/superuser/js/login-gps.js') }}"></script>
       <script>
         window.checkDailyGpsAccess(
@@ -58,6 +62,7 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     {{-- Maintenance watcher: beri tahu + paksa logout user online saat maintenance ON.
          Admin Developer/SuperAdmin otomatis di-bypass oleh server. --}}
+    @if(!request()->boolean('embed'))
     <script>
       window.MaintenanceWatcher = {
         statusUrl: "{{ route('superuser.utility.settings.maintenanceStatus') }}",
@@ -67,6 +72,7 @@
       };
     </script>
     <script src="{{ asset('utility/superuser/js/maintenance.js') }}"></script>
+    @endif
     @include('superuser.asset.prevent_direct_access')
   </body>
 </html>

@@ -291,6 +291,18 @@ class PiutangFakturTable extends Table
     }
 
     /**
+     * Opsi filter (customer & nama sales per jenis) untuk dipakai hub report
+     * sebelum tabel dimuat.
+     */
+    public function filterOptions(Request $request)
+    {
+        return [
+            'customers' => $this->customerOptions($request),
+            'roles' => $this->roleOptions($request),
+        ];
+    }
+
+    /**
      * Baris terpilih (checklist) dari datatable: "no_faktur|member_id".
      * Kosong berarti semua baris sesuai filter.
      */

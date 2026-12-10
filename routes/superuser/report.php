@@ -7,6 +7,8 @@ Route::group([
     'namespace' => 'Report'
 ], function () {
 
+    Route::get('/', 'ReportHubController@index')->name('hub');
+
     Route::group(['as' => 'sales.', 'prefix' => '/sales'], function () {
         Route::get('/', 'ReportSalesController@index')->name('index');
         Route::post('/export', 'ReportSalesController@export')->name('export');
@@ -23,6 +25,7 @@ Route::group([
     Route::group(['as' => 'product_performance.', 'prefix' => '/product_performance'], function () {
         Route::get('/', 'ReportProductPerformanceController@index')->name('index');
         Route::get('json', 'ReportProductPerformanceController@json')->name('json');
+        Route::get('/getProductsByBrand', 'ReportProductPerformanceController@getProductsByBrand')->name('getProductsByBrand');
         Route::post('/print_report', 'ReportProductPerformanceController@print_report')->name('print_report');
     });
 
@@ -76,6 +79,8 @@ Route::group([
 
     Route::group(['as' => 'customer_order_variant.', 'prefix' => '/customer_order_variant'], function () {
         Route::get('/', 'ReportCustmerOrderVariantController@index')->name('index');
+        Route::get('/getProductsByBrand', 'ReportCustmerOrderVariantController@getProductsByBrand')->name('getProductsByBrand');
+        Route::get('/getPackaging', 'ReportCustmerOrderVariantController@getPackaging')->name('getPackaging');
         Route::post('/print_report', 'ReportCustmerOrderVariantController@print_report')->name('print_report');
     });
     Route::resource('customer_order_variant', 'ReportCustmerOrderVariantController');

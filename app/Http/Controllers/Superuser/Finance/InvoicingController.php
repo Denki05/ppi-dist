@@ -63,6 +63,11 @@ class InvoicingController extends Controller
         return $datatable->build($request);
     }
 
+    public function filterOptions(Request $request, PiutangFakturTable $datatable)
+    {
+        return response()->json($datatable->filterOptions($request));
+    }
+
     public function exportPiutangFakturPdf(Request $request, PiutangFakturTable $datatable)
     {
         if (Auth::user()->is_superuser == 0 && (empty($this->access) || empty($this->access->user) || $this->access->can_read == 0)) {

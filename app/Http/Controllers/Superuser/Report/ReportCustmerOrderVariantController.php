@@ -11,6 +11,7 @@ use App\Entities\Master\CustomerOtherAddress;
 use App\Entities\Master\Product;
 use App\Entities\Master\BrandLokal;
 use App\Entities\Master\ProductPack;
+use App\Entities\Master\Packaging;
 use App\Entities\Setting\UserMenu;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,46 @@ class ReportCustmerOrderVariantController extends Controller
         $data['brand'] = BrandLokal::get();
 
         return view($this->view."index", $data);
+    }
+
+    public function getProductsByBrand(Request $request)
+    {
+        if ($request->ajax()) {
+            $brand_name = $request->brand_name;
+            $packaging  = $request->packaging;
+
+            $query = ProductPack::leftJoin('master_products', 'master_products_packaging.product_id', '=', 'master_products.id')
+                ->leftJoin('master_packaging', 'master_products_packaging.packaging_id', '=', 'master_packaging.id')
+                ->select(
+                    'master_products_packaging.id as product_id',
+                    'master_products_packaging.code as product_code',
+                    'master_products_packaging.name as product_name',
+                    'master_packaging.pack_name as product_kemasan'
+                );
+
+            if (!empty($brand_name) && !in_array('all', (array) $brand_name)) {
+                $query->whereIn('master_products.brand_name', (array) $brand_name);
+            }
+
+            if (!empty($packaging) && !in_array('all', (array) $packaging)) {
+                $query->whereIn('master_products_packaging.packaging_id', (array) $packaging);
+            }
+
+            $products = $query->get();
+
+            return response()->json($products);
+        }
+    }
+
+    public function getPackaging(Request $request)
+    {
+        if ($request->ajax()) {
+            $packaging = Packaging::where('status', Packaging::STATUS['ACTIVE'])
+                ->select('id', 'pack_name')
+                ->get();
+
+            return response()->json($packaging);
+        }
     }
 
     public function print_report(Request $request)
