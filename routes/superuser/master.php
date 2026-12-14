@@ -127,6 +127,10 @@ Route::group([
         Route::get('/gps_maps', 'CustomerController@gpsEditor')->name('gps_maps');
         Route::get('/gps_maps/json', 'CustomerController@gpsEditorJson')->name('gps_maps.json');
         Route::post('/gps_maps/update', 'CustomerController@gpsEditorUpdate')->name('gps_maps.update');
+        // Alias lama, dipertahankan agar view/cache lama yang masih memakai nama gps_editor.* tidak error.
+        Route::get('/gps_editor', 'CustomerController@gpsEditor')->name('gps_editor');
+        Route::get('/gps_editor/json', 'CustomerController@gpsEditorJson')->name('gps_editor.json');
+        Route::post('/gps_editor/update', 'CustomerController@gpsEditorUpdate')->name('gps_editor.update');
         Route::get('/changeStatusActive/{id}', 'CustomerController@changeStatusActive')->name('changeStatusActive');
         Route::get('/changeStatusInactive/{id}', 'CustomerController@changeStatusInactive')->name('changeStatusInactive');
         Route::get('/changeExistenceEnable/{id}', 'CustomerController@changeExistenceEnable')->name('changeExistenceEnable');

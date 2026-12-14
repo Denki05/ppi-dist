@@ -1,6 +1,6 @@
 <?php
 
-use App\Htpp\Controllers\Superuser\Finance\PayableController;
+use App\Http\Controllers\Superuser\Finance\PayableController;
 
 Route::group([
     'middleware' => ['auth:superuser'],
@@ -47,6 +47,7 @@ Route::group([
         Route::get('/{id}/detail', 'PayableController@detail')->name('detail');
         Route::put('/finance/payable/{id}', [PayableController::class, 'update'])->name('superuser.finance.payable.update');
         Route::get('/finance/payable/{id}/edit', [PayableController::class, 'edit'])->name('superuser.finance.payable.edit');
+        Route::post('/log-draft', 'PayableController@logDraft')->name('log_draft');
         Route::post('/{id}/store', 'PayableController@store')->name('store');
         Route::get('/approve/{id}', 'PayableController@approve')->name('approve');
         Route::get('/{id}/print', 'PayableController@print')->name('print');

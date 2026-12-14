@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Superuser;
 use App\Entities\Account\Superuser;
 use App\Http\Controllers\Controller;
 use App\Services\ModuleAccessService;
+use App\Services\ModuleSsoService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Crypt;
@@ -306,6 +307,28 @@ class AuthenticationController extends Controller
 
             // Simpan flag agar bisa dipakai untuk pembatasan tampilan
             session(['is_from_agenda' => $flag === 'true']);
+
+            // Direct login bisa langsung masuk ke modul lain (mis. AO)
+            // lewat SSO portal, contoh:
+            // /auth/superuser/direct-login/32?module=AO
+            $user = Auth::guard('superuser')->user();
+            $module = strtoupper(trim((string) $request->query('module', '')));
+
+            if ($module === '' && is_string($redirectPath)) {
+                $candidate = trim($redirectPath);
+
+                if (preg_match('#^module[:/]([A-Za-z0-9_-]+)$#', $candidate, $match)) {
+                    $module = strtoupper($match[1]);
+                } elseif (in_array(strtoupper($candidate), ModuleAccessService::codes(), true)) {
+                    $module = strtoupper($candidate);
+                }
+            }
+
+            if ($module !== ''
+                && ModuleAccessService::item($module)
+                && ModuleAccessService::hasAccess($user, $module)) {
+                return redirect()->away(ModuleSsoService::urlFor($module, $user));
+            }
 
             // Validasi redirect agar tidak bisa sembarangan path
             $allowedPaths = [

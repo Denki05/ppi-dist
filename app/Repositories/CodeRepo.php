@@ -278,33 +278,38 @@ class CodeRepo
 
         $yearMonth = $p1.$p2;
 
-        // Nomor bebas bisa dipakai SO lain (kasus 6J036/037 revisi lalu
-        // dipakai tutup_so order lain). Cari nomor terkecil yang belum
-        // terpakai di kolom code aktif, bukan sekadar MAX+1.
-        // keep_code (status revisi) TIDAK memblokir — kalau sudah diambil
-        // SO lain, pemilik lama dapat notice dan wajib pakai nomor baru.
-        $used = DB::table('penjualan_so')
-            ->where('code', 'LIKE', $yearMonth.'%')
+        return self::nextSoNumber($yearMonth);
+    }
+
+    /**
+     * Ambil nomor urut berikutnya (MAX + 1) dari kolom code dan keep_code
+     * agar nomor yang sedang disimpan di keep_code (revisi) tidak terambil SO lain.
+     */
+    private static function nextSoNumber($yearMonth)
+    {
+        $rows = DB::table('penjualan_so')
             ->whereNull('deleted_at')
+            ->where(function ($q) use ($yearMonth) {
+                $q->where('code', 'LIKE', $yearMonth . '%')
+                  ->orWhere('keep_code', 'LIKE', $yearMonth . '%');
+            })
             ->lockForUpdate()
-            ->pluck('code');
+            ->get(['code', 'keep_code']);
 
-        $numbers = [];
-        foreach ($used as $code) {
-            $num = (int) substr($code, strlen($yearMonth));
-            if ($num > 0) {
-                $numbers[$num] = true;
+        $max = 0;
+        $prefixLen = strlen($yearMonth);
+        foreach ($rows as $row) {
+            foreach ([$row->code, $row->keep_code] as $val) {
+                if (!empty($val) && strpos($val, $yearMonth) === 0) {
+                    $num = (int) substr($val, $prefixLen);
+                    if ($num > $max) {
+                        $max = $num;
+                    }
+                }
             }
         }
 
-        $max = empty($numbers) ? 0 : max(array_keys($numbers));
-        for ($i = 1; $i <= $max + 1; $i++) {
-            if (!isset($numbers[$i])) {
-                return $yearMonth . str_pad($i, 3, '0', STR_PAD_LEFT);
-            }
-        }
-
-        return $yearMonth.'001';
+        return $yearMonth . str_pad($max + 1, 3, '0', STR_PAD_LEFT);
     }
 
     /**
@@ -381,30 +386,7 @@ class CodeRepo
         $index_so = 'P';
         $yearMonth = $index_so.$p1.$p2;
 
-        // Samakan dengan generateSO: gap-filling + urutan numerik yang benar
-        // (dulu max(code) string, 6J100 < 6J99 secara string).
-        $used = DB::table('penjualan_so')
-            ->where('code', 'LIKE', $yearMonth.'%')
-            ->whereNull('deleted_at')
-            ->lockForUpdate()
-            ->pluck('code');
-
-        $numbers = [];
-        foreach ($used as $code) {
-            $num = (int) substr($code, strlen($yearMonth));
-            if ($num > 0) {
-                $numbers[$num] = true;
-            }
-        }
-
-        $max = empty($numbers) ? 0 : max(array_keys($numbers));
-        for ($i = 1; $i <= $max + 1; $i++) {
-            if (!isset($numbers[$i])) {
-                return $yearMonth . str_pad($i, 3, '0', STR_PAD_LEFT);
-            }
-        }
-
-        return $yearMonth.'001';
+        return self::nextSoNumber($yearMonth);
     }
 
     // Generate invoice tax

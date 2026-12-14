@@ -268,7 +268,7 @@ body{ background:#1f242a; font-family: "Segoe UI", Roboto, sans-serif; }
         <div class="d-flex align-items-center flex-wrap gap-2 action-toolbar">
 
             {{-- Grup: Collect --}}
-            <div class="btn-group">
+            <!-- <div class="btn-group">
                 <button type="button" class="btn btn-warning btn-sm dropdown-toggle" data-bs-toggle="dropdown">
                     <i class="fa fa-database me-1"></i> Collect
                 </button>
@@ -291,10 +291,10 @@ body{ background:#1f242a; font-family: "Segoe UI", Roboto, sans-serif; }
                         </button>
                     </li>
                 </ul>
-            </div>
+            </div> -->
 
             {{-- Grup: Rebuild --}}
-            <div class="btn-group">
+            <!-- <div class="btn-group">
                 <button type="button" class="btn btn-dark btn-sm dropdown-toggle" data-bs-toggle="dropdown">
                     <i class="fa fa-sync me-1"></i> Rebuild
                 </button>
@@ -311,16 +311,16 @@ body{ background:#1f242a; font-family: "Segoe UI", Roboto, sans-serif; }
                         </button>
                     </li>
                 </ul>
-            </div>
+            </div> -->
 
             {{-- Cek selisih Fisik vs KS + sinkron aman (pengganti 11x command) --}}
             <button type="button" class="btn btn-info btn-sm" data-bs-toggle="modal" data-bs-target="#reconcileModal">
                 <i class="fa fa-stethoscope me-1"></i> Cek Selisih
             </button>
 
-            <button type="button" class="btn btn-success btn-sm" id="btnExportValuation" title="Harga jual x stock x kurs 18.500">
+            <!-- <button type="button" class="btn btn-success btn-sm" id="btnExportValuation" title="Harga jual x stock x kurs 18.500">
                 <i class="fa fa-file-excel me-1"></i> Export Excel (Kurs 18.500)
-            </button>
+            </button> -->
 
             </div>
 

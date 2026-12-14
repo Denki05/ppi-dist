@@ -9,8 +9,8 @@
     <link rel="shortcut icon" href="{{ asset('icon.png') }}">
     @include('superuser.asset.css')
     <style>
-      body.mlogin{min-height:100vh;margin:0;font-family:Muli,-apple-system,system-ui,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:linear-gradient(135deg,#0f2027 0%,#203a43 45%,#2c5364 100%);display:flex;align-items:center;justify-content:center;padding:32px 16px}
-      .mlogin-wrap{width:100%;max-width:520px}
+      body.mlogin{min-height:100vh;min-height:100dvh;margin:0;font-family:Muli,-apple-system,system-ui,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:linear-gradient(135deg,#0f2027 0%,#203a43 45%,#2c5364 100%);display:flex;align-items:center;justify-content:center;padding:32px 16px;overflow-x:hidden}
+      .mlogin-wrap{position:relative;z-index:2;width:100%;max-width:520px}
       .mlogin-card{background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);padding:40px 38px;text-align:center}
       .mlogin-card h1{margin:0;font-size:22px;font-weight:800;color:#0f172a}
       .mlogin-card p.sub{margin:8px 0 22px;color:#64748b;font-size:13.5px;line-height:1.7}
@@ -22,9 +22,16 @@
       .mlogin-links{margin-top:22px;font-size:13px;color:#64748b}
       .mlogin-links a{color:#2563eb;text-decoration:none;font-weight:700}
       .mlogin-steps{margin:22px 0 0;padding:0;list-style:none;text-align:left;font-size:13px;color:#475569;line-height:1.7}
+      @media (max-width:480px){
+        body.mlogin{padding:18px 12px}
+        .mlogin-card{border-radius:18px;padding:26px 20px}
+        .mlogin-card h1{font-size:19px}
+        .mlogin-card p.sub{font-size:13px;margin:8px 0 18px}
+      }
     </style>
   </head>
   <body class="mlogin">
+    @include('superuser.component.seasonal-effect')
     <div class="mlogin-wrap">
       <div class="mlogin-card">
         <h1>Pendaftaran / Masuk Karyawan</h1>

@@ -10,14 +10,14 @@
     <style>
         *{box-sizing:border-box}
         html{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
-        body{margin:0;min-height:100vh;font-family:Muli,-apple-system,system-ui,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#081216;color:#f8fafc;display:flex;justify-content:center;padding:18px 16px 16px;overflow-x:hidden}
+        body{margin:0;min-height:100vh;min-height:100dvh;font-family:Muli,-apple-system,system-ui,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#081216;color:#f8fafc;display:flex;justify-content:center;padding:18px 16px 16px;overflow-x:hidden}
         body::before{content:"";position:fixed;inset:0;z-index:-1;background:
             radial-gradient(900px 520px at 18% -10%,rgba(37,99,235,.22),transparent 60%),
             radial-gradient(760px 460px at 88% 8%,rgba(8,145,178,.18),transparent 62%),
             radial-gradient(680px 420px at 50% 110%,rgba(22,163,74,.14),transparent 60%),
             linear-gradient(160deg,#071116 0%,#0b1a21 52%,#0a151b 100%)}
-        .wrap{width:100%;max-width:640px;margin:auto}
-        .top{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-bottom:12px}
+        .wrap{position:relative;z-index:2;width:100%;max-width:640px;margin:auto}
+        .top{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-bottom:12px}
         .top .out{display:inline-flex;align-items:center;gap:6px;color:rgba(255,255,255,.72);text-decoration:none;font-size:11.5px;font-weight:700;padding:6px 10px;border:1px solid rgba(255,255,255,.14);border-radius:999px;transition:background .18s ease,color .18s ease,border-color .18s ease}
         .top .out:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.3);color:#fff}
         .profile{text-align:center;margin-bottom:12px}
@@ -51,11 +51,13 @@
         .empty p{margin:0;color:rgba(255,255,255,.58);font-size:12px;line-height:1.6}
         .foot{margin-top:10px;text-align:center;color:rgba(255,255,255,.34);font-size:10.5px}
         @keyframes fadeUp{to{opacity:1;transform:translateY(0)}}
-        @media(max-width:560px){body{padding:14px 12px 12px}.profile h1{font-size:17px}.link{padding:8px 11px;min-height:52px}.link-icon{flex-basis:33px;width:33px;height:33px;font-size:13px}.link-desc{white-space:normal}.link-arrow{display:none}}
+        @media(max-width:560px){body{padding:14px 12px 16px}.profile h1{font-size:17px}.link{padding:9px 11px;min-height:52px}.link-icon{flex-basis:33px;width:33px;height:33px;font-size:13px}.link-desc{white-space:normal}.link-arrow{display:none}}
+        @media(max-width:380px){.top{gap:7px}.top .out{padding:5px 9px;font-size:11px}.avatar{width:40px;height:40px;font-size:14px}}
         @media(prefers-reduced-motion:reduce){.link{animation:none;opacity:1;transform:none;transition:none}.link:hover{transform:none}}
     </style>
 </head>
 <body>
+@include('superuser.component.seasonal-effect')
 @php
     $displayName = $superuser->name ?: $superuser->username;
     $nameParts = preg_split('/\s+/', trim($displayName));

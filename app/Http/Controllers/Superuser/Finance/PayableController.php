@@ -53,6 +53,75 @@ class PayableController extends Controller
         });
     }
 
+    /**
+     * ID user yang sedang login pada guard aplikasi.
+     *
+     * Login superuser memakai guard 'superuser', sedangkan Auth::id() membaca
+     * guard default 'web' (provider-nya tidak dipakai aplikasi ini) sehingga
+     * bisa NULL. Nilai NULL pada kolom NOT NULL seperti payable_history.acc_by
+     * membuat seluruh transaksi payable gagal dan ter-rollback.
+     */
+    private function currentUserId()
+    {
+        return Auth::guard('superuser')->id() ?: Auth::id();
+    }
+
+    /**
+     * Catat aktivitas per langkah pada form pembayaran (FAT > Payable).
+     *
+     * Form pembayaran menyimpan invoice ke draft di browser dulu ("Proses"),
+     * baru benar-benar masuk database saat tombol "Settel" ditekan. Kalau user
+     * lupa menekan Settel, sebelumnya tidak ada jejak sama sekali. Endpoint ini
+     * mencatat langkah mulai input, draft per invoice, dan reset, sehingga di
+     * Log Activity kelihatan sampai langkah mana user berhenti.
+     */
+    public function logDraft(Request $request)
+    {
+        $data = $request->validate([
+            'event' => 'required|in:start,draft,reset',
+            'customer_id' => 'nullable|exists:master_customers,id',
+            'member_id' => 'nullable|exists:master_customer_other_addresses,id',
+            'invoice_id' => 'nullable|exists:finance_invoicing,id',
+            'payable' => 'nullable|numeric',
+        ]);
+
+        // Halaman production memakai customer_id (master_customers), sedangkan
+        // varian member memakai member_id. Keduanya didukung.
+        if (!empty($data['customer_id'])) {
+            $customer = Customer::find($data['customer_id']);
+            $partyLabel = $customer
+                ? $customer->name . ($customer->text_kota ? ' (' . $customer->text_kota . ')' : '')
+                : '-';
+        } else {
+            $member = !empty($data['member_id'])
+                ? CustomerOtherAddress::find($data['member_id'])
+                : null;
+            $partyLabel = $member
+                ? $member->name . ($member->text_kota ? ' (' . $member->text_kota . ')' : '')
+                : '-';
+        }
+
+        if ($data['event'] === 'start') {
+            $subject = 'Payable INPUT: mulai input customer ' . $partyLabel;
+        } elseif ($data['event'] === 'reset') {
+            $subject = 'Payable INPUT dibatalkan/direset: customer ' . $partyLabel;
+        } else {
+            $invoice = Invoicing::find($data['invoice_id']);
+
+            if (!$invoice) {
+                return response()->json(['success' => false, 'message' => 'Invoice tidak ditemukan.'], 404);
+            }
+
+            $subject = 'Payable DRAFT (belum settle): Invoice ' . $invoice->code
+                . ' | ' . $partyLabel
+                . ' | Rp ' . number_format((float) ($data['payable'] ?? 0), 0, ',', '.');
+        }
+
+        LogActivity::addToLog(\Illuminate\Support\Str::limit($subject, 180));
+
+        return response()->json(['success' => true]);
+    }
+
     public function json(Request $request, PayableTable $datatable)
     {
         return $datatable->build($request);
@@ -193,6 +262,11 @@ class PayableController extends Controller
             ], 422);
         }
 
+        // Guard login aplikasi adalah 'superuser'. Auth::id() bisa NULL dan
+        // membuat insert payable_history (kolom acc_by NOT NULL) gagal lalu
+        // seluruh transaksi di-rollback.
+        $auth_id = $this->currentUserId();
+
         DB::beginTransaction();
         try {
             // =========================================================
@@ -267,6 +341,7 @@ class PayableController extends Controller
             // FASE 2: SEMUA VALID -> BARU INSERT SATU-SATU
             // =========================================================
             $totalPayable = 0;
+            $created_payables = [];
 
             foreach ($validated_items as $item) {
                 $get_invoice   = $item['invoice'];
@@ -280,7 +355,7 @@ class PayableController extends Controller
                     'pay_date' => Carbon::parse($post['pay_date']),
                     'note' => $post['note'] ?? null,
                     'status' => 2,
-                    'created_by' => Auth::id(),
+                    'created_by' => $auth_id,
                     'total' => $input_payable,
                 ]);
 
@@ -290,7 +365,7 @@ class PayableController extends Controller
                     'total' => $input_payable,
                     'prev_account_receivable' => $sisa,
                     'remaining_account_receivable' => $is_balanced ? 0 : ($sisa - $input_payable),
-                    'created_by' => Auth::id(),
+                    'created_by' => $auth_id,
                 ]);
 
                 $totalPayable += $input_payable;
@@ -311,15 +386,33 @@ class PayableController extends Controller
                     'invoice_code' => $get_invoice->code,
                     'payable_code' => $payable->code,
                     'customer_other_address_id' => $get_invoice->customer_other_address_id,
-                    'acc_by' => Auth::id(),
+                    'acc_by' => $auth_id,
                     'created_by' => $payable->created_by,
                 ]);
+
+                $created_payables[] = [
+                    'payable_code' => $payable->code,
+                    'invoice_code' => $get_invoice->code,
+                    'total' => $input_payable,
+                ];
 
                 // Catatan: TIDAK ADA lagi $payable->update(['total' => $totalPayable])
                 // di luar loop. Tiap payable header sudah benar dari create() di atas.
             }
 
             DB::commit();
+
+            // Catat aktivitas settle. Sebelumnya store() tidak pernah menulis
+            // log; hanya approve() yang menulis, padahal store() langsung
+            // menyimpan status ACC sehingga approve() tidak dijalankan.
+            foreach ($created_payables as $created) {
+                LogActivity::addToLog(\Illuminate\Support\Str::limit(
+                    'Payable SETTLE: ' . $created['payable_code']
+                    . ' | Invoice ' . $created['invoice_code']
+                    . ' | Rp ' . number_format((float) $created['total'], 0, ',', '.'),
+                    180
+                ));
+            }
 
             return response()->json([
                 'success' => true,
@@ -329,6 +422,12 @@ class PayableController extends Controller
         } catch (\Throwable $e) {
             DB::rollBack();
             Log::error('Payable creation failed: ' . $e->getMessage());
+
+            LogActivity::addToLog(\Illuminate\Support\Str::limit(
+                'Payable SETTLE GAGAL: Customer ID ' . ($post['customer_id'] ?? '-')
+                . ' | ' . $e->getMessage(),
+                180
+            ));
 
             return response()->json([
                 'success' => false,
@@ -444,14 +543,14 @@ class PayableController extends Controller
         
                         $detail->total = $payableAmount;
                         $detail->prev_account_receivable = $invoice->grand_total_idr - $payableAmount;
-                        $detail->updated_by = Auth::id();
+                        $detail->updated_by = $this->currentUserId();
                         $detail->save();
         
                         $totalPayable += $payableAmount;
                     }
 
                     $payment->total = $totalPayable;
-                    $payment->updated_by = Auth::id();
+                    $payment->updated_by = $this->currentUserId();
                     if ($payment->save()) {
                         DB::commit();
     
@@ -501,7 +600,7 @@ class PayableController extends Controller
         try {
             // Update status payable
             $payable->status = Payable::STATUS['ACC'];
-            $payable->updated_by = Auth::id();
+            $payable->updated_by = $this->currentUserId();
 
             if (!$payable->save()) {
                 throw new \Exception("Gagal menyimpan perubahan pada Payable.");
@@ -539,7 +638,7 @@ class PayableController extends Controller
                 'invoice_code' => $get_invoice->code,
                 'payable_code' => $payable->code,
                 'customer_other_address_id' => $get_invoice->customer_other_address_id,
-                'acc_by' => Auth::id(),
+                'acc_by' => $this->currentUserId(),
                 'created_by' => $payable->created_by,
             ]);
 
@@ -554,7 +653,7 @@ class PayableController extends Controller
             LogActivity::addToLog('Approved Payable: ' . $payable->code . '| Invoice: '. $get_invoice->code);
 
             // Logging
-            Log::info("Payable {$payable->code} approved by user " . Auth::id());
+            Log::info("Payable {$payable->code} approved by user " . $this->currentUserId());
 
             // add notif
             $userIds = [32, 33];
@@ -608,7 +707,34 @@ class PayableController extends Controller
             }
         }
 
-        $payable = Payable::findOrFail($id);
+        $payable = Payable::with(['customer', 'payable_detail.invoice.do.so'])->findOrFail($id);
+
+        // Simpan ringkasan SEBELUM data dihapus. Payable & detail di-hard-delete,
+        // jadi tanpa ini tidak ada jejak sama sekali saat nota kembali muncul di
+        // Laporan Piutang (piutang menghitung ulang SUM(finance_payable_detail)).
+        $payable_code = $payable->code;
+        $payable_total = (float) $payable->total;
+        $payable_status = $payable->status();
+        $customer_label = $payable->customer
+            ? trim($payable->customer->name . ' ' . $payable->customer->text_kota)
+            : '-';
+
+        $invoice_rows = [];
+        foreach ($payable->payable_detail as $detail) {
+            $invoice = $detail->invoice;
+            if (!$invoice) {
+                continue;
+            }
+
+            $salesOrder = $invoice->do ? $invoice->do->so : null;
+
+            $invoice_rows[] = [
+                'code' => $invoice->code,
+                'total' => (float) $detail->total,
+                'so_id' => $salesOrder->id ?? null,
+                'payment_status' => $salesOrder ? (int) $salesOrder->payment_status : null,
+            ];
+        }
 
         DB::beginTransaction();
 
@@ -632,7 +758,30 @@ class PayableController extends Controller
             // Selanjutnya, hapus Payable itu sendiri secara permanen
             if ($payable->delete()) {
                 DB::commit();
-                // LogActivity::addToLog('Hard-delete Payable:' . $payable->code);
+
+                // Log ringkasan penghapusan (pola sama dengan "Payable SETTLE").
+                LogActivity::addToLog(\Illuminate\Support\Str::limit(
+                    'Payable HAPUS: ' . $payable_code
+                    . ' | ' . $customer_label
+                    . ' | Rp ' . number_format($payable_total, 0, ',', '.')
+                    . ' | Status ' . $payable_status,
+                    180
+                ));
+
+                // Log per nota: nominal yang dihapus + status SO sebelum dihapus,
+                // supaya selisih "sudah bayar tapi masih piutang" bisa ditelusuri.
+                foreach ($invoice_rows as $row) {
+                    LogActivity::addToLog(\Illuminate\Support\Str::limit(
+                        'Payable HAPUS detail: ' . $payable_code
+                        . ' | Invoice ' . $row['code']
+                        . ' | Rp ' . number_format($row['total'], 0, ',', '.')
+                        . ' | SO ' . ($row['so_id'] ?? '-')
+                        . ' | payment_status ' . ($row['payment_status'] === null ? '-' : $row['payment_status']),
+                        180
+                    ));
+                }
+
+                Log::info('Payable hard-deleted: ' . $payable_code . ' by user ' . $this->currentUserId());
 
                 return redirect()->route('superuser.finance.payable.index')->with('success', 'Data berhasil dihapus permanen.');
             }
@@ -640,6 +789,12 @@ class PayableController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error("Failed to hard-delete payable: " . $e->getMessage());
+
+            LogActivity::addToLog(\Illuminate\Support\Str::limit(
+                'Payable HAPUS GAGAL: ' . $payable_code
+                . ' | ' . $e->getMessage(),
+                180
+            ));
 
             return redirect()->back()->with('error', 'Gagal menghapus data. Silakan coba lagi.');
         }
@@ -761,7 +916,7 @@ class PayableController extends Controller
                             'total' => $input_payment,
                             'prev_account_receivable' => $get_detail->prev_account_receivable,
                             'remaining_account_receivable' => $sisa,
-                            'updated_by' => Auth::id(),
+                            'updated_by' => $this->currentUserId(),
                         ];
 
                         $update_detail = PayableDetail::where('id', $key["payable_detail_id"])->update($data);

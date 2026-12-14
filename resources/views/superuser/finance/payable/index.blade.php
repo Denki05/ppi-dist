@@ -524,6 +524,9 @@
             $('#balance_checkbox').prop('disabled', true).prop('checked', false);
             
             if (customerId) {
+                // catat langkah mulai input
+                logPayableStep('start', { customer_id: customerId });
+
                 $.get("{{ route('superuser.finance.payable.unpaidInvoices') }}",{customer_id: customerId},function(res){
                     let rows = '';
                     if(res.length > 0){
@@ -555,6 +558,8 @@
         });
 
         $('#resetCustomer').on('click', function(){
+            let previousCustomerId = $('#selectCustomer').val();
+
             $('#selectCustomer').val(null).trigger('change');
             
             $('#detail_invoice_id').val('');
@@ -574,6 +579,10 @@
             $('#balance_checkbox').prop('checked', false).prop('disabled', true);
 
             $('#status_span').addClass('d-none');
+
+            if (previousCustomerId) {
+                logPayableStep('reset', { customer_id: previousCustomerId });
+            }
         });
 
         var table = $('#invoice_table').DataTable({
@@ -615,6 +624,15 @@
 
         $('input[name="tabs"]').on('change', function() {
             let tabId = $(this).attr('id');
+
+            // Cegah pindah ke tab Done kalau masih ada draft yang belum Settel.
+            if (tabId === 'tab2' && draftData && draftData.repeater.length > 0) {
+                if (!confirm('Masih ada pembayaran yang belum di-Settel. Settel dulu sebelum meninggalkan halaman Payable.\n\nLanjut pindah tab tanpa menyimpan?')) {
+                    $('#tab1').prop('checked', true);
+                    return;
+                }
+            }
+
             $('.tab-content').removeClass('active');
             $(`#content${tabId.replace('tab', '')}`).addClass('active');
         });
@@ -652,6 +670,30 @@
             note: null,
             repeater: [] // menampung banyak invoice
         };
+
+        // Catat langkah user ke Log Activity. "Proses" hanya menyimpan draft di
+        // browser dan belum masuk database, jadi kalau user lupa klik Settel
+        // sebelumnya tidak ada jejak sama sekali.
+        function logPayableStep(event, payload) {
+            $.ajax({
+                url: "{{ route('superuser.finance.payable.log_draft') }}",
+                method: "POST",
+                data: $.extend({
+                    _token: $('meta[name="csrf-token"]').attr("content"),
+                    event: event
+                }, payload || {})
+            });
+        }
+
+        // Peringatan saat user sudah Proses tetapi belum Settel lalu menutup
+        // tab / pindah menu. Browser menampilkan dialog konfirmasi bawaan.
+        window.addEventListener('beforeunload', function (e) {
+            if (draftData && draftData.repeater.length > 0) {
+                e.preventDefault();
+                e.returnValue = 'Masih ada pembayaran yang belum di-Settel. Settel dulu sebelum meninggalkan halaman Payable.';
+                return e.returnValue;
+            }
+        });
 
         $("#prosesBtn").on("click", function () {
             let customerId = $('#selectCustomer').val();
@@ -727,6 +769,13 @@
 
             // aktifkan tombol settel
             $("#settelBtn").prop("disabled", false);
+
+            // catat langkah draft (belum settle) ke Log Activity
+            logPayableStep('draft', {
+                customer_id: customerId,
+                invoice_id: invoiceId,
+                payable: amountToPay
+            });
 
             alert("Invoice berhasil diproses sementara. Klik Settel untuk simpan ke database.");
         });
