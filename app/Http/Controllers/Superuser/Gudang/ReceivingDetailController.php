@@ -526,13 +526,19 @@ class ReceivingDetailController extends Controller
                 $minStock->quantity += $qtyQc;
                 $minStock->save();
 
+                $lastBalance = (float) (StockMove::where('warehouse_id', $receiving->warehouse_id)
+                    ->where('product_packaging_id', $detail->product_packaging_id)
+                    ->orderBy('created_at', 'desc')
+                    ->orderBy('id', 'desc')
+                    ->value('stock_balance') ?? 0);
+
                 StockMove::create([
                     'warehouse_id'         => $receiving->warehouse_id,
                     'product_packaging_id' => $detail->product_packaging_id,
                     'code_transaction'     => 'RI-' . $receiving->code,
                     'stock_in'             => $qtyQc,
                     'stock_out'            => 0,
-                    'stock_balance'        => $minStock->quantity,
+                    'stock_balance'        => $lastBalance + $qtyQc,
                     'created_by'           => Auth::id(),
                 ]);
 

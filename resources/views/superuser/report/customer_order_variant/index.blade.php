@@ -71,6 +71,7 @@
               <label class="col-md-4 col-form-label text-left" for="packaging">Kemasan:</label>
               <div class="col-md-8">
                 <select class="js-select2 form-control" id="packaging" name="packaging[]" data-placeholder="Select Kemasan" multiple>
+                  <option value="all">All</option>
                 </select>
               </div>
             </div>
@@ -331,7 +332,7 @@
           url: "{{ route('superuser.report.customer_order_variant.getPackaging') }}",
           type: "GET",
           success: function (data) {
-            let options = '';
+            let options = '<option value="all">All</option>';
             data.forEach(function (p) {
               options += `<option value="${p.id}">${p.pack_name}</option>`;
             });

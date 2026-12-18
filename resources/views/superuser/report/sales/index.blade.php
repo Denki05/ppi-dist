@@ -235,42 +235,40 @@
             text: '<i class="fa fa-file-pdf-o"></i>',
             titleAttr: 'PDF',
             title: 'Report - Omset Penjualan',
-            orientation: 'landscape', // Landscape mode
-            pageSize: 'A4', // A4 paper size
-            footer: true,
+            orientation: 'landscape',
+            pageSize: 'A4',
+            footer: false, // total ditambahkan manual di bawah
             exportOptions: {
-              modifier: {
-                page: 'all'
-              },
+              modifier: { page: 'all' },
               columns: ':visible'
             },
             customize: function (doc) {
-              // Customize the column widths
-              doc.content[1].table.widths = [
-                '10%', // DT_RowIndex (small width)
-                '10%', // so_date (small width)
-                '15%', // so_code (adjusted width)
-                '15%', // so_code (adjusted width)
-                '15%', // invoice_code (adjusted width)
-                '25%', // combined_column (extra width)
-                '12.5%', // invoice_cash (regular width)
-                '12.5%'  // invoice_tempo (regular width)
-              ];
+              var table = doc.content[1].table;
 
-              var totalCash = $('#totalInvoiceCash').text();
-              var totalTempo = $('#totalInvoiceTempo').text();
-              var subTotal = $('#subTotal').text();
+              // Customer mengisi sisa ruang, kolom lain selebar isi
+              // # selebar isi, Customer tetap 200pt, kolom lain berbagi sisa ruang
+              table.widths = ['auto', '*', '*', '*', '*', 200, '*', '*'];
 
-              // Add totals to the PDF footer with bold formatting
-              doc.content[1].table.body.push(
+              doc.pageMargins = [20, 20, 20, 20];
+              doc.defaultStyle.fontSize = 9;
+              doc.styles.tableHeader.fontSize = 10;
+
+              // Cash dan Tempo rata kanan (baris 0 = header)
+              table.body.forEach(function (row, i) {
+                if (i === 0) return;
+                row[6].alignment = 'right';
+                row[7].alignment = 'right';
+              });
+
+              table.body.push(
                 [
-                  { text: 'Total Cash', alignment: 'right', colSpan: 5, bold: true }, {}, {}, {}, {},
-                  { text: totalCash, alignment: 'center', bold: true },
-                  { text: totalTempo, alignment: 'center', bold: true }
+                  { text: 'Total', alignment: 'right', colSpan: 6, bold: true }, {}, {}, {}, {}, {},
+                  { text: $('#totalInvoiceCash').text(), alignment: 'right', bold: true },
+                  { text: $('#totalInvoiceTempo').text(), alignment: 'right', bold: true }
                 ],
                 [
-                  { text: 'Subtotal', alignment: 'right', colSpan: 6, bold: true }, {}, {}, {}, {}, {},
-                  { text: subTotal, alignment: 'center', bold: true }
+                  { text: 'Subtotal', alignment: 'right', colSpan: 7, bold: true }, {}, {}, {}, {}, {}, {},
+                  { text: $('#subTotal').text(), alignment: 'right', bold: true }
                 ]
               );
             }

@@ -1415,6 +1415,21 @@ class SalesOrderController extends Controller
                 return $this->response(400, ['failed' => $result['message']]);
             }
 
+            // Sync ke AO: SO dihapus -> AO tandai DIHAPUS (best-effort)
+            try {
+                \App\Services\AoProgressPushService::push($sales_order, 'DELETE', [
+                    'ao_order_number' => $sales_order->ao_order_number ?? null,
+                    'note' => 'SO dihapus di transaksi (SO Lanjutan)',
+                ]);
+            } catch (\Exception $pushEx) {
+            }
+ 
+            $response['notification'] = [
+                'alert' => 'notify',
+                'type' => 'success',
+                'content' => 'Success',
+            ];
+
             $response['redirect_to'] = route('superuser.penjualan.sales_order.index_lanjutan');
             return $this->response(200, $response);
         }

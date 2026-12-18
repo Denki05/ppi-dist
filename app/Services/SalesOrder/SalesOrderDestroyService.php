@@ -2,12 +2,16 @@
 
 namespace App\Services\SalesOrder;
 
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Auth;
 use App\Entities\Penjualan\SalesOrder;
 use App\Entities\Penjualan\SalesOrderItem;
+use App\Entities\Penjualan\PackingOrder;
 use App\Entities\Penjualan\PackingOrderItem;
+use App\Entities\Penjualan\PackingOrderDetail;
+use App\Entities\Penjualan\PackingOrderCost;
+use App\Entities\Penjualan\PackingOrderLogPrint;
 use App\Entities\Penjualan\DeliveryOrderMutationItem;
+use DB;
+use Auth;
 use App\Helper\LogActivity;
 
 class SalesOrderDestroyService
@@ -52,22 +56,41 @@ class SalesOrderDestroyService
 
     public function destroyLanjutan($salesOrder)
     {
-        if ($salesOrder->count_rev > 0) {
+        $dos = PackingOrder::where('so_id', $salesOrder->id)->get();
+ 
+        // DO berstatus selain Revisi (7) berarti invoice/pengiriman masih
+        // berjalan -> SO tidak boleh dihapus. DO Revisi = invoice batal dan
+        // SO dikembalikan ke status LANJUTAN, jadi aman dihapus bersama SO.
+        $hasActiveDo = $dos->contains(function ($do) {
+            return (int) $do->status !== 7;
+        });
+ 
+        if ($hasActiveDo || ($salesOrder->count_rev > 0 && $dos->isEmpty())) {
             return ['success' => false, 'message' => 'Invoice sudah terbuat!'];
         }
-
-        $salesOrder->deleted_by = Auth::id();
-        $salesOrder->delete();
-
-        if ($salesOrder->save()) {
+ 
+        DB::beginTransaction();
+        try {
+            foreach ($dos as $do) {
+                PackingOrderItem::where('do_id', $do->id)->delete();
+                PackingOrderDetail::where('do_id', $do->id)->delete();
+                PackingOrderCost::where('do_id', $do->id)->delete();
+                PackingOrderLogPrint::where('do_id', $do->id)->delete();
+                $do->delete();
+            }
+ 
+            $salesOrder->deleted_by = Auth::id();
             foreach ($salesOrder->so_detail as $detail) {
                 SalesOrderItem::where('id', $detail->id)->delete();
             }
-
+            $salesOrder->delete();
+ 
             LogActivity::addToLog('Deleted SO-Lanjutan: ' . $salesOrder->so_code);
+            DB::commit();
             return ['success' => true, 'message' => 'Success'];
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            return ['success' => false, 'message' => 'Gagal menghapus SO: ' . $e->getMessage()];
         }
-
-        return ['success' => false, 'message' => 'Gagal menghapus SO'];
     }
 }

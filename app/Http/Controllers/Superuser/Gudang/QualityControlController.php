@@ -414,13 +414,19 @@ class QualityControlController extends Controller
                     $minStock->save();
 
                     /** Insert ke StockMove */
+                    $lastBalance = (float) (StockMove::where('warehouse_id', $receiving->warehouse_id)
+                        ->where('product_packaging_id', $detail->product_packaging_id)
+                        ->orderBy('created_at', 'desc')
+                        ->orderBy('id', 'desc')
+                        ->value('stock_balance') ?? 0);
+
                     StockMove::create([
                         'warehouse_id'         => $receiving->warehouse_id,
                         'product_packaging_id' => $detail->product_packaging_id,
                         'code_transaction'     => 'RI-'.$receiving->code,
                         'stock_in'             => $qtyToStock,
                         'stock_out'            => 0,
-                        'stock_balance'        => $minStock->quantity,
+                        'stock_balance'        => $lastBalance + $qtyToStock,
                         'created_by'           => Auth::id(),
                     ]);
                 }
