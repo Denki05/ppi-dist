@@ -53,6 +53,14 @@ Route::group([
         Route::post('/update_on_order/{id}', 'ProductController@update_on_order')->name('update_on_order');
         Route::post('/duplicate_iva', 'ProductController@duplicateIva')->name('duplicate_iva');
 
+        Route::group(['as' => 'document.', 'prefix' => '/document'], function () {
+            Route::get('/', 'ProductDocumentController@index')->name('index');
+            Route::post('/upload', 'ProductDocumentController@upload')->name('upload');
+            Route::get('/{slot_key}/history', 'ProductDocumentController@history')->name('history');
+            Route::get('/{slot_key}/file', 'ProductDocumentController@downloadFile')->name('file');
+            Route::get('/{id}/download', 'ProductDocumentController@download')->name('download');
+        });
+
         Route::group(['as' => 'product_pack.'], function () {
             Route::get('/{id}/product_pack/create', 'ProductPackController@create')->name('create');
             Route::post('/{id}/product_pack', 'ProductPackController@store')->name('store');

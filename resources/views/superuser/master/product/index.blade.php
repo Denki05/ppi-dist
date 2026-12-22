@@ -7,12 +7,12 @@
 
   
 
-  <button type="button" class="btn btn-outline-warning ml-10" data-toggle="modal" data-target="#ModalLoginForm">
+  <!-- <button type="button" class="btn btn-outline-warning ml-10" data-toggle="modal" data-target="#ModalLoginForm">
     Print
-  </button>
+  </button> -->
 
   @role('Developer')
-    <a class="btn btn-outline-success ml-10" href="javascript:saveConfirmation('{{ route('superuser.master.product.update_category_type_pack') }}')" role="button">Fee</a>
+   {{-- <a class="btn btn-outline-success ml-10" href="javascript:saveConfirmation('{{ route('superuser.master.product.update_category_type_pack') }}')" role="button">Fee</a>
 
     <!-- Button to Open the Update Ratio Modal -->
     <button type="button" class="btn btn-outline-secondary ml-10" data-toggle="modal" data-target="#modal-import-export-ratio">
@@ -22,7 +22,13 @@
     <button type="button" class="btn btn-outline-warning ml-10" id="btn-duplicate-iva">Duplikat IVA (1-klik)</button>
     <form id="form-duplicate-iva" action="{{ route('superuser.master.product.duplicate_iva') }}" method="POST" style="display:none;">
         @csrf
-    </form>
+    </form>--}}
+
+    @if(in_array(\App\Services\MenuAccessService::profileKeyForUser(auth('superuser')->user()), ['Admin Sales', 'Finance Staff', 'Admin', 'Developer', 'Management'], true))
+        <button type="button" class="btn btn-outline-info ml-10" data-toggle="modal" data-target="#modal-product-documents">
+            Dokumen PL / PD
+        </button>
+    @endif
   @endrole
 </nav>
 
@@ -226,6 +232,8 @@
     </div>
 </div>
 
+@include('superuser.master.product._modal-documents')
+
 <!-- Modal HTML Markup -->
 <div id="ModalLoginForm" class="modal fade">
     <div class="modal-dialog" role="document">
@@ -281,6 +289,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
 <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
+
+<script src="{{ asset('js/superuser/master/product-documents.js') }}?v=9"></script>
 
 <style>
     table.table-custom th,
