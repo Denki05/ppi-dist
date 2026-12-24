@@ -69,6 +69,9 @@ $groups = [
         'superuser.accounting.invoice_tax',
         'superuser.finance.void',
     ],
+    'utility' => [
+        'superuser.utility.product_document',
+    ],
     'laporan' => [
         'superuser.report.revenue',
         'superuser.report.customer_order_variant',
@@ -297,6 +300,14 @@ return [
                 'superuser.report.product_performance' => $readPrint,
                 'superuser.report.customer_type_brand' => $readPrint,
                 'superuser.report.customer_type_brand_uv' => $readPrint,
+            ],
+        ],
+        'dokumen_produk_plpd' => [
+            'label' => 'Dokumen PL / PD',
+            'description' => 'Menambah akses menu Utilitas > Dokumen PL / PD.',
+            'capabilities' => [],
+            'permissions' => [
+                'superuser.utility.product_document' => [1, 1, 1, 0, 0, 0],
             ],
         ],
     ],

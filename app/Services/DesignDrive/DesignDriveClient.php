@@ -56,7 +56,7 @@ class DesignDriveClient
             CURLOPT_POSTFIELDS => $post,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => (int) $this->config('timeout', 30),
-            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_CONNECTTIMEOUT => (int) $this->config('connect_timeout', 5),
             CURLOPT_HTTPHEADER => [
                 'X-Module: TRS',
                 'X-Timestamp: ' . $timestamp,
@@ -65,13 +65,14 @@ class DesignDriveClient
         ]);
 
         $body = curl_exec($ch);
+        $errno = curl_errno($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
 
-        if ($body === false) {
+        if ($body === false || $errno !== 0) {
             throw new DesignDriveException(
                 'Design Drive tidak merespons. Coba lagi atau hubungi IT.',
-                'CONNECTION_FAILED'
+                $errno === CURLE_OPERATION_TIMEDOUT ? 'DRIVE_TIMEOUT' : 'CONNECTION_FAILED'
             );
         }
 
@@ -93,40 +94,123 @@ class DesignDriveClient
      * Daftar file pada satu folder Drive.
      *
      * @return array
+     *
+     * @throws DesignDriveException
      */
     public function listFiles($folderPath)
     {
-        $relative = $this->relativePath($folderPath);
+        $result = $this->listFilesMany([$folderPath]);
 
-        $url = $this->config('base_url') . '/api/list?path=' . urlencode(base64_encode($relative));
-
-        $ch = curl_init();
-
-        curl_setopt_array($ch, [
-            CURLOPT_URL => $url,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => (int) $this->config('timeout', 30),
-            CURLOPT_CONNECTTIMEOUT => 10,
-        ]);
-
-        $body = curl_exec($ch);
-        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-
-        if ($body === false || $status < 200 || $status >= 300) {
-            return [];
+        if (!empty($result['errors'][$folderPath])) {
+            throw new DesignDriveException(
+                'Daftar file tidak dapat diambil dari Design Drive.',
+                $result['errors'][$folderPath]
+            );
         }
 
-        $decoded = json_decode($body, true);
+        return isset($result['files'][$folderPath]) ? $result['files'][$folderPath] : [];
+    }
 
-        if (!is_array($decoded)) {
-            return [];
+    /**
+     * Ambil daftar file dari beberapa folder sekaligus secara paralel.
+     * Error per folder dikembalikan di key 'errors' agar satu folder gagal
+     * tidak menggagalkan folder lain.
+     *
+     * @return array{files: array, errors: array}
+     */
+    public function listFilesMany(array $folders)
+    {
+        $folders = array_values(array_unique(array_map('strval', $folders)));
+        $result = ['files' => [], 'errors' => []];
+
+        foreach ($folders as $folder) {
+            $result['files'][$folder] = [];
         }
 
+        if (count($folders) === 0) {
+            return $result;
+        }
+
+        $mh = curl_multi_init();
+
+        if ($mh === false) {
+            foreach ($folders as $folder) {
+                $result['errors'][$folder] = 'DRIVE_UNAVAILABLE';
+            }
+
+            return $result;
+        }
+
+        $listTimeout = (int) $this->config('list_timeout', 8);
+        $connectTimeout = (int) $this->config('connect_timeout', 5);
+        $handles = [];
+
+        foreach ($folders as $folder) {
+            $relative = $this->relativePath($folder);
+            $url = $this->config('base_url') . '/api/list?path=' . urlencode(base64_encode($relative));
+
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL => $url,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => $listTimeout,
+                CURLOPT_CONNECTTIMEOUT => $connectTimeout,
+            ]);
+            curl_multi_add_handle($mh, $ch);
+            $handles[$folder] = $ch;
+        }
+
+        do {
+            $mrc = curl_multi_exec($mh, $active);
+
+            if ($active) {
+                if (curl_multi_select($mh, 1.0) === -1) {
+                    usleep(100000);
+                }
+            }
+        } while ($active && $mrc === CURLM_OK);
+
+        foreach ($handles as $folder => $ch) {
+            $errno = curl_errno($ch);
+            $body = curl_multi_getcontent($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+            curl_multi_remove_handle($mh, $ch);
+            curl_close($ch);
+
+            if ($errno !== 0) {
+                $result['errors'][$folder] = $errno === CURLE_OPERATION_TIMEDOUT
+                    ? 'DRIVE_TIMEOUT'
+                    : 'DRIVE_UNAVAILABLE';
+                continue;
+            }
+
+            if ($status < 200 || $status >= 300) {
+                $result['errors'][$folder] = 'DRIVE_UNAVAILABLE';
+                continue;
+            }
+
+            $decoded = json_decode((string) $body, true);
+
+            if (!is_array($decoded)) {
+                $result['errors'][$folder] = 'INVALID_RESPONSE';
+                continue;
+            }
+
+            $result['files'][$folder] = $this->parseList($decoded);
+        }
+
+        curl_multi_close($mh);
+
+        return $result;
+    }
+
+    protected function parseList(array $decoded)
+    {
         $files = [];
 
         foreach ($decoded as $item) {
-            if (!isset($item['type']) || $item['type'] !== 'file') {
+            if (!is_array($item) || !isset($item['type']) || $item['type'] !== 'file') {
                 continue;
             }
 
@@ -179,18 +263,19 @@ class DesignDriveClient
             CURLOPT_URL => $url,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => (int) $this->config('timeout', 30),
-            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_CONNECTTIMEOUT => (int) $this->config('connect_timeout', 5),
         ]);
 
         $body = curl_exec($ch);
+        $errno = curl_errno($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $mime = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
         curl_close($ch);
 
-        if ($body === false || $status < 200 || $status >= 300) {
+        if ($body === false || $errno !== 0 || $status < 200 || $status >= 300) {
             throw new DesignDriveException(
                 'File tidak dapat diambil dari Design Drive.',
-                'FILE_UNAVAILABLE'
+                $errno === CURLE_OPERATION_TIMEDOUT ? 'DRIVE_TIMEOUT' : 'FILE_UNAVAILABLE'
             );
         }
 

@@ -23,6 +23,10 @@ return [
 
     'timeout' => (int) env('DESIGN_DRIVE_TIMEOUT', 30),
 
+    'list_timeout' => (int) env('DESIGN_DRIVE_LIST_TIMEOUT', 8),
+
+    'connect_timeout' => (int) env('DESIGN_DRIVE_CONNECT_TIMEOUT', 5),
+
     'max_size_kb' => (int) env('DESIGN_DRIVE_MAX_KB', 20480),
 
     'allowed_mimes' => ['pdf'],

@@ -1482,6 +1482,23 @@ body.nz-audio-locked .nz-sound-warn {
                     </ul>
                 </li>
 
+                @php $menuAccess = app(\App\Services\MenuAccessService::class); @endphp
+
+                <!-- Utilitas -->
+                @if($menuAccess->canSeeGroup($superuser, 'utility'))
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle" role="button" data-bs-toggle="dropdown"
+                        aria-expanded="false">
+                        <i class="fa-solid fa-toolbox"></i> Utilitas
+                    </a>
+                    <ul class="dropdown-menu">
+                        @if($menuAccess->canSeeRoute($superuser, 'superuser.utility.product_document.index'))
+                        <li><a class="dropdown-item" href="{{ route('superuser.utility.product_document.index') }}"><i class="fa-solid fa-file-text-o"></i> Dokumen PL / PD</a></li>
+                        @endif
+                    </ul>
+                </li>
+                @endif
+
                 <!-- Setting -->
                 @if($superuser->canAny(['superuser-manage', 'salesperson-manage']))
                 <li class="nav-item dropdown">

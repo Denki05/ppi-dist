@@ -4,6 +4,7 @@ namespace App\Services\DesignDrive;
 
 use App\Entities\Master\ProductDocument;
 use App\Helper\LogActivity;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -14,9 +15,23 @@ class ProductDocumentService
 
     protected $client;
 
+    protected $driveError = false;
+
+    protected $driveErrorCodes = [];
+
     public function __construct(DesignDriveClient $client)
     {
         $this->client = $client;
+    }
+
+    public function driveError()
+    {
+        return $this->driveError;
+    }
+
+    public function driveErrorCodes()
+    {
+        return $this->driveErrorCodes;
     }
 
     /**
@@ -47,16 +62,72 @@ class ProductDocumentService
     public function status()
     {
         $result = [];
-        $folderFiles = [];
+        $slots = $this->slots();
 
-        foreach ($this->slots() as $key => $slot) {
-            if (!array_key_exists($slot['folder'], $folderFiles)) {
-                $folderFiles[$slot['folder']] = $this->client->listFiles($slot['folder']);
+        $this->driveError = false;
+        $this->driveErrorCodes = [];
+
+        $folders = [];
+
+        foreach ($slots as $slot) {
+            if (!in_array($slot['folder'], $folders, true)) {
+                $folders[] = $slot['folder'];
+            }
+        }
+
+        $listing = ['files' => [], 'errors' => []];
+
+        if (count($folders) > 0) {
+            try {
+                $response = $this->client->listFilesMany($folders);
+
+                if (is_array($response)) {
+                    $listing = [
+                        'files' => isset($response['files']) && is_array($response['files']) ? $response['files'] : [],
+                        'errors' => isset($response['errors']) && is_array($response['errors']) ? $response['errors'] : [],
+                    ];
+                }
+            } catch (\Exception $e) {
+                \Log::warning('ProductDocument Drive list failed: ' . $e->getMessage(), [
+                    'folders' => $folders,
+                ]);
+
+                $listing = [
+                    'files' => [],
+                    'errors' => array_fill_keys($folders, 'DRIVE_UNAVAILABLE'),
+                ];
+            }
+        }
+
+        $loggedErrors = [];
+
+        foreach ($slots as $key => $slot) {
+            $folder = $slot['folder'];
+            $error = isset($listing['errors'][$folder]) ? $listing['errors'][$folder] : null;
+
+            if ($error !== null) {
+                $this->driveError = true;
+                $this->driveErrorCodes[$folder] = $error;
+
+                if (!isset($loggedErrors[$folder])) {
+                    $loggedErrors[$folder] = true;
+                    \Log::warning('ProductDocument Drive list failed for folder', [
+                        'folder' => $folder,
+                        'code' => $error,
+                    ]);
+                }
             }
 
-            $slotFiles = $this->filterSlotFiles($slot, $folderFiles[$slot['folder']]);
+            $slotFiles = [];
 
-            $this->syncActiveFromDrive($key, $slot, $slotFiles);
+            if ($error === null) {
+                $folderFiles = isset($listing['files'][$folder]) && is_array($listing['files'][$folder])
+                    ? $listing['files'][$folder]
+                    : [];
+
+                $slotFiles = $this->filterSlotFiles($slot, $folderFiles);
+                $this->syncActiveFromDrive($key, $slot, $slotFiles);
+            }
 
             $active = ProductDocument::slot($key)->active()->orderByDesc('version')->first();
 
@@ -65,11 +136,12 @@ class ProductDocumentService
                 'label' => $slot['label'],
                 'brand' => $slot['brand'],
                 'doc_type' => $slot['doc_type'],
-                'folder' => $slot['folder'],
+                'folder' => $folder,
                 'has_file' => $active !== null,
                 'document' => $active ? $this->present($active) : null,
                 'versions' => ProductDocument::slot($key)->count(),
-                'drive_files' => $this->driveFiles($key, $slotFiles),
+                'drive_error' => $error !== null,
+                'drive_files' => $error === null ? $this->driveFiles($key, $slotFiles) : [],
             ];
         }
 
@@ -193,6 +265,8 @@ class ProductDocumentService
 
         try {
             DB::transaction(function () use ($slotKey, $slot, $file) {
+                ProductDocument::slot($slotKey)->lockForUpdate()->get();
+
                 $version = ((int) ProductDocument::slot($slotKey)->max('version')) + 1;
                 $createdAt = $this->dateObjectFromName($file['name']);
 
@@ -309,8 +383,6 @@ class ProductDocumentService
             throw new DesignDriveException('Jenis dokumen tidak dikenali.', 'SLOT_NOT_FOUND', 404);
         }
 
-        $version = ((int) ProductDocument::slot($slotKey)->max('version')) + 1;
-
         // Selalu replace=0: bila nama file sama, Drive membuat nama unik (_1, _2, ...)
         // sehingga file versi lama tidak tertimpa dan tetap tersedia sebagai riwayat.
         $response = $this->client->upload(
@@ -320,41 +392,97 @@ class ProductDocumentService
             $user->username
         );
 
-        $document = DB::transaction(function () use ($slotKey, $slot, $file, $user, $notes, $version, $response) {
-            ProductDocument::slot($slotKey)->active()->update(['is_active' => false]);
+        // Drive menyimpan nama yang sudah disanitasi (mis. spasi -> "_").
+        // Simpan nama aktual dari Drive agar cocok dengan isi folder.
+        $filename = !empty($response['filename'])
+            ? $response['filename']
+            : $this->safeName($file->getClientOriginalName());
 
-            // Drive menyimpan nama yang sudah disanitasi (mis. spasi -> "_").
-            // Simpan nama aktual dari Drive agar cocok dengan isi folder.
-            $filename = !empty($response['filename'])
-                ? $response['filename']
-                : $this->safeName($file->getClientOriginalName());
+        $size = isset($response['size']) && $response['size'] !== null
+            ? (int) $response['size']
+            : $file->getSize();
 
-            $size = isset($response['size']) && $response['size'] !== null
-                ? (int) $response['size']
-                : $file->getSize();
+        $document = null;
+        $attempt = 0;
 
-            return ProductDocument::create([
-                'slot_key' => $slotKey,
-                'brand' => $slot['brand'],
-                'doc_type' => $slot['doc_type'],
-                'folder_path' => $slot['folder'],
-                'drive_file_id' => isset($response['file_id']) ? $response['file_id'] : null,
-                'filename' => $filename,
-                'mime' => !empty($response['mime']) ? $response['mime'] : $file->getMimeType(),
-                'size' => $size,
-                'checksum' => isset($response['checksum']) ? $response['checksum'] : null,
-                'version' => $version,
-                'is_active' => true,
-                'uploaded_by' => $user->id,
-                'notes' => $notes,
-            ]);
-        });
+        while ($document === null) {
+            $attempt++;
+
+            try {
+                $document = DB::transaction(function () use ($slotKey, $slot, $file, $user, $notes, $response, $filename, $size) {
+                    // Kunci baris slot agar dua upload bersamaan mendapat nomor versi berurutan.
+                    ProductDocument::slot($slotKey)->lockForUpdate()->get();
+
+                    // Versi dihitung setelah upload Drive sukses dan di dalam transaksi.
+                    $version = ((int) ProductDocument::slot($slotKey)->max('version')) + 1;
+
+                    ProductDocument::slot($slotKey)->active()->update(['is_active' => false]);
+
+                    return ProductDocument::create([
+                        'slot_key' => $slotKey,
+                        'brand' => $slot['brand'],
+                        'doc_type' => $slot['doc_type'],
+                        'folder_path' => $slot['folder'],
+                        'drive_file_id' => isset($response['file_id']) ? $response['file_id'] : null,
+                        'filename' => $filename,
+                        'mime' => !empty($response['mime']) ? $response['mime'] : $file->getMimeType(),
+                        'size' => $size,
+                        'checksum' => isset($response['checksum']) ? $response['checksum'] : null,
+                        'version' => $version,
+                        'is_active' => true,
+                        'uploaded_by' => $user->id,
+                        'notes' => $notes,
+                    ]);
+                });
+            } catch (\Exception $e) {
+                if ($attempt < 5 && $this->isRetryableDbError($e)) {
+                    usleep(50000 * $attempt);
+                    continue;
+                }
+
+                $ref = $this->makeRef();
+
+                \Log::critical('ProductDocument DB save failed after Drive upload [ref ' . $ref . ']', [
+                    'ref' => $ref,
+                    'slot' => $slotKey,
+                    'user_id' => $user->id,
+                    'drive_response' => $response,
+                    'exception' => $e->getMessage(),
+                ]);
+
+                throw new DesignDriveException(
+                    'Dokumen terunggah tetapi gagal dicatat. Hubungi IT dengan kode ' . $ref . '.',
+                    'DB_SAVE_FAILED',
+                    500
+                );
+            }
+        }
 
         LogActivity::addToLog(
-            'Upload dokumen ' . $slot['label'] . ' v' . $version . ' (' . $document->filename . ')'
+            'Upload dokumen ' . $slot['label'] . ' v' . $document->version . ' (' . $document->filename . ')'
         );
 
         return $document;
+    }
+
+    protected function isRetryableDbError(\Exception $e)
+    {
+        if (!$e instanceof QueryException) {
+            return false;
+        }
+
+        $message = strtolower($e->getMessage());
+
+        return strpos($message, 'duplicate entry') !== false
+            || strpos($message, 'unique constraint') !== false
+            || strpos($message, 'unique violation') !== false
+            || strpos($message, 'deadlock') !== false
+            || strpos($message, 'lock wait timeout') !== false;
+    }
+
+    protected function makeRef()
+    {
+        return strtoupper(substr(md5(uniqid((string) mt_rand(), true)), 0, 8));
     }
 
     public function history($slotKey, $limit = 20)

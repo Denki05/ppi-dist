@@ -26,4 +26,19 @@ Route::group(['as' => 'utility.', 'prefix' => '/utility'], function () {
     Route::get('/indonesian_teritory', function () {
         return view('superuser.utility.indonesian_teritory');
     })->middleware(['role:Developer|SuperAdmin', 'auth:superuser'])->name('indonesian_teritory');
+
+    // Dokumen PL / PD: menu Utilitas dengan izin per-user (setting_user_menu),
+    // tanpa memberi akses ke menu Master Product.
+    Route::group([
+        'middleware' => ['auth:superuser'],
+        'as' => 'product_document.',
+        'prefix' => '/product-document',
+    ], function () {
+        Route::get('/', 'Utility\ProductDocumentController@index')->name('index');
+        Route::get('/status', 'Utility\ProductDocumentController@status')->name('status');
+        Route::post('/upload', 'Utility\ProductDocumentController@upload')->name('upload');
+        Route::get('/{slot_key}/history', 'Utility\ProductDocumentController@history')->name('history');
+        Route::get('/{slot_key}/file', 'Utility\ProductDocumentController@downloadFile')->name('file');
+        Route::get('/{id}/download', 'Utility\ProductDocumentController@download')->name('download');
+    });
 });

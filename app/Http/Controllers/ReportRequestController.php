@@ -39,18 +39,70 @@ class ReportRequestController extends Controller
             $config = $this->loadReportConfig($type, $sub);
             $rptPath = public_path($this->baseReportPath . $config['file']);
 
+            // Format export: 'pdf' (default) atau 'excel' (.xls).
+            // Crystal ExportFormatType: 31 = PDF.
+            // Excel punya beberapa varian:
+            //   36 = Excel 97-2003 formatted -> memunculkan dialog
+            //        "Excel Format Options"; dialog di-dismiss otomatis oleh
+            //        watcher di server (tools/crystal_excel_dialog_watcher.ps1).
+            //   38 = Excel 97-2003 data only.
+            //   30/29/28 = Excel 8.0/7.0 tabular (data per baris-kolom).
+            // 'excel' dan 'excel_fmt' sama-sama prioritaskan formatted;
+            // bedanya hanya nama format yang dikirim klien.
+            $formatRaw = strtolower((string) $r->input('format', 'pdf'));
+            $isExcel = in_array($formatRaw, ['excel', 'excel_data', 'excel_fmt'], true);
+            $ext      = $isExcel ? 'xls' : 'pdf';
+            $mime     = $isExcel ? 'application/vnd.ms-excel' : 'application/pdf';
+
             // Nama file unik per request: time() saja bisa tabrakan bila 2 user
             // cetak sub yang sama di detik yang sama (terbaca PDF orang lain).
-            $pdfFileName = "{$sub}_" . date('YmdHis') . '_' . uniqid() . ".pdf";
+            $pdfFileName = "{$sub}_" . date('YmdHis') . '_' . uniqid() . ".{$ext}";
             $pdfOutputPath = $this->exportBasePath . '\\' . $pdfFileName;
             if (!file_exists($this->exportBasePath)) {
                 mkdir($this->exportBasePath, 0777, true);
             }
     
-            $this->runCrystalCom($rptPath, $pdfOutputPath, $r, $config);
+            $usedFormatType = 31;
+            // Override manual untuk debugging: format=excel & ft=<angka>
+            // memungkinkan tes FormatType satu per satu via API langsung.
+            $ftOverride = $r->input('ft');
+            if ($isExcel) {
+                if ($ftOverride !== null && $ftOverride !== '') {
+                    $excelFormatTypes = [(int) $ftOverride];
+                } else {
+                    // Urutan FormatType untuk Excel — formatted (36) didahulukan
+                    // karena menghasilkan .xls terformat (font/border/header
+                    // mengikuti report). Dialog "Excel Format Options" yang muncul
+                    // di-dismiss otomatis oleh watcher di server.
+                    // Fallback: 38 (data-only), lalu 30/29/28 (tabular lama).
+                    // Catatan: foreach hanya lanjut bila Export MELEMPAR error;
+                    // dialog yang muncul tetap memblokir bila watcher mati.
+                    $excelFormatTypes = [36, 38, 30, 29, 28];
+                }
+                $lastEx = null;
+                foreach ($excelFormatTypes as $ft) {
+                    try {
+                        $this->runCrystalCom($rptPath, $pdfOutputPath, $r, $config, $ft);
+                        $usedFormatType = $ft;
+                        $lastEx = null;
+                        break;
+                    } catch (\Exception $ex) {
+                        $lastEx = $ex;
+                        \Log::warning("[DEBUG REPORT] Export FormatType {$ft} gagal, coba berikutnya: " . $ex->getMessage());
+                        @unlink($pdfOutputPath);
+                    }
+                }
+                if ($lastEx !== null) {
+                    throw $lastEx;
+                }
+            } else {
+                $this->runCrystalCom($rptPath, $pdfOutputPath, $r, $config, 31);
+            }
     
+            \Log::info("[DEBUG REPORT] Export selesai. FormatType={$usedFormatType} File={$pdfFileName}");
+
             if (!file_exists($pdfOutputPath)) {
-                throw new \Exception("PDF gagal dibuat. COM error.");
+                throw new \Exception("File export gagal dibuat. COM error.");
             }
     
             $pdfBinary = file_get_contents($pdfOutputPath);
@@ -58,8 +110,12 @@ class ReportRequestController extends Controller
             @unlink($pdfOutputPath);
     
             return response()->json([
-                'status' => true,
-                'pdf_base64' => $pdfBase64
+                'status'      => true,
+                'file_base64' => $pdfBase64,
+                'pdf_base64'  => $pdfBase64, // backward compatibility
+                'mime'        => $mime,
+                'ext'         => $ext,
+                'format_type' => $usedFormatType,
             ]);
     
         } catch (\Exception $e) {
@@ -134,6 +190,41 @@ class ReportRequestController extends Controller
                     'varian_field'   => '{master_products.id}',
                     // Jika di V3 tidak ada filter customer, kosongkan stringnya agar tidak dilempar ke Crystal Report
                     'customer_field' => '', 
+                    'uses_command'   => false,
+                    'needs_officer'  => true,
+                ],
+            ],
+
+            // ================================
+            // GROUP: PENJUALAN (file .rpt baru:
+            // penjualan_prod_cust / penjualan_cust_prod)
+            // Field diasumsikan sama seperti sales_performence_v2/v3.
+            // ================================
+            'penjualan' => [
+                // Produk -> Customer
+                'prod_cust' => [
+                    'file'           => 'penjualan_prod_cust.rpt',
+                    'date_field'     => '{penjualan_so1.so_date}',
+                    'officer_field'  => '{master_customer_other_addresses1.officer}',
+                    'officer_address_field' => '{master_customer_other_addresses1.id}',
+                    'officer_id_dual' => true,
+                    'brand_field'    => '{master_products.brand_name}',
+                    'varian_field'   => '{master_products.id}',
+                    'customer_field' => '{master_customer_other_addresses1.id}',
+                    'uses_command'   => false,
+                    'needs_officer'  => true,
+                ],
+
+                // Customer -> Produk
+                'cust_prod' => [
+                    'file'           => 'penjualan_cust_prod.rpt',
+                    'date_field'     => '{penjualan_so1.so_date}',
+                    'officer_field'  => '{master_customer_other_addresses1.officer}',
+                    'officer_address_field' => '{master_customer_other_addresses1.id}',
+                    'officer_id_dual' => true,
+                    'brand_field'    => '{master_products.brand_name}',
+                    'varian_field'   => '{master_products.id}',
+                    'customer_field' => '{master_customer_other_addresses1.id}',
                     'uses_command'   => false,
                     'needs_officer'  => true,
                 ],
@@ -247,7 +338,7 @@ class ReportRequestController extends Controller
      * 3. FUNGSI EKSEKUSI CRYSTAL REPORT
      * ============================================================
      */
-    private function runCrystalCom($rptPath, $outputPath, Request $r, $config)
+    private function runCrystalCom($rptPath, $outputPath, Request $r, $config, $formatType = 31)
     {
         // 1. Cek COM sedini mungkin
         if (!class_exists('COM')) {
@@ -742,7 +833,43 @@ class ReportRequestController extends Controller
     
             $creport->ExportOptions->DiskFileName = $outputPath;
             $creport->ExportOptions->DestinationType = 1;
-            $creport->ExportOptions->FormatType = 31;
+            // 31 = PDF, 36 = Excel formatted, 38 = Excel data-only
+            $creport->ExportOptions->FormatType = $formatType;
+
+            // ── SUPPRESS DIALOG "Excel Format Options" ──
+            // Untuk format Excel (36/38), runtime menampilkan dialog opsi
+            // bila properti Excel* belum diisi. Isi dengan nilai default di
+            // sini agar export jalan tanpa interaksi. Tiap properti diisolasi
+            // try/catch karena nama properti bisa beda antar versi runtime.
+            if (in_array($formatType, [36, 38], true)) {
+                $eo = $creport->ExportOptions;
+                $excelDefaults = [
+                    'ExcelUseConstantColumnWidth'        => false,
+                    'ExcelConstantColumnWidth'            => 9.5,
+                    'ExcelShowGridLines'                  => false,
+                    'ExcelShowGridlines'                  => false,
+                    'ExcelTabHasColumnHeadings'           => false,
+                    'ExcelPageBreaks'                     => false,
+                    'ExcelConvertDateToString'            => false,
+                    'ExcelConvertDateValuesToString'      => false,
+                    'ExcelMaintainRelativeObjectPosition' => false,
+                    'ExcelMaintainColumnAlignment'        => false,
+                    'ExcelExportAllPages'                 => true,
+                    'ExcelUsePageRange'                   => false,
+                    'ExcelUseWorksheetFunctions'          => false,
+                    'ExcelUseFormatInDataOnly'            => false,
+                    'ExcelExportImagesInDataOnly'         => false,
+                ];
+                foreach ($excelDefaults as $prop => $val) {
+                    try {
+                        $eo->$prop = $val;
+                        \Log::info("[DEBUG REPORT] Set Excel option {$prop} = " . var_export($val, true));
+                    } catch (\Exception $ex) {
+                        // Properti tidak ada di runtime ini — abaikan.
+                    }
+                }
+            }
+
             $creport->Export(false);
     
             $creport = null;
