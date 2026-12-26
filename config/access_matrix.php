@@ -310,6 +310,14 @@ return [
                 'superuser.utility.product_document' => [1, 1, 1, 0, 0, 0],
             ],
         ],
+        'dokumen_coa_msds' => [
+            'label' => 'Dokumen COA / MSDS',
+            'description' => 'Menambah akses menu Utilitas > Dokumen COA/MSDS.',
+            'capabilities' => [],
+            'permissions' => [
+                'superuser.utility.product_coa_msds' => [1, 1, 1, 0, 0, 0],
+            ],
+        ],
     ],
 
     'overrides' => [
