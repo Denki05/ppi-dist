@@ -30,9 +30,9 @@
 </div>
 @endif
 
-<form id="reportForm" method="POST">
+<form id="reportForm" method="POST" target="_blank">
     @csrf
-    <input type="hidden" name="action" id="action" value="export">
+    <input type="hidden" name="action" id="action" value="excel">
     <div class="block">
         <hr class="my-20">
         <div class="block-content block-content-full">
@@ -67,11 +67,11 @@
                 <div class="col-3 col-form-label required"><h5>Type Report:</h5></div>
                 <div class="col">
                     <label class="form-check form-check-inline">
-                        <input class="form-check-input" type="radio" name="type" id="type_customer" value="1" checked>
+                        <input class="form-check-input" type="radio" name="type" id="type_customer" value="1" {{ (string) request('type', '1') === '1' ? 'checked' : '' }}>
                         <h6>Customer Type Brand</h6>
                     </label>
                     <label class="form-check form-check-inline">
-                        <input class="form-check-input" type="radio" name="type" id="zone_customer" value="2">
+                        <input class="form-check-input" type="radio" name="type" id="zone_customer" value="2" {{ (string) request('type') === '2' ? 'checked' : '' }}>
                         <h6>Customer by Zone (transaksi)</h6>
                     </label>
                 </div>
@@ -80,11 +80,11 @@
                 <div class="col-3 col-form-label required"><h5>Tampilkan Nominal:</h5></div>
                 <div class="col">
                     <label class="form-check form-check-inline">
-                        <input class="form-check-input" type="radio" name="nominal" id="nominal_yes" value="1" checked>
+                        <input class="form-check-input" type="radio" name="nominal" id="nominal_yes" value="1" {{ (string) request('nominal', '1') === '1' ? 'checked' : '' }}>
                         <h6>Yes</h6>
                     </label>
                     <label class="form-check form-check-inline">
-                        <input class="form-check-input" type="radio" name="nominal" id="nominal_no" value="2">
+                        <input class="form-check-input" type="radio" name="nominal" id="nominal_no" value="2" {{ (string) request('nominal') === '2' ? 'checked' : '' }}>
                         <h6>No</h6>
                     </label>
                 </div>
@@ -93,13 +93,13 @@
                 <div class="col-lg-3">
                     <div class="form-group">
                         <label>Set Period From</label>
-                        <input type="date" name="start" id="period_from" class="form-control" value="{{ old('start', date('Y-m-01')) }}">
+                        <input type="date" name="start" id="period_from" class="form-control" value="{{ old('start', request('start', request('periode_from', date('Y-m-01')))) }}">
                     </div>
                 </div>
                 <div class="col-lg-3">
                     <div class="form-group">
                         <label>Set Period To</label>
-                        <input type="date" name="end" id="period_to" class="form-control" value="{{ old('end', date('Y-m-d')) }}">
+                        <input type="date" name="end" id="period_to" class="form-control" value="{{ old('end', request('end', request('periode_to', date('Y-m-d')))) }}">
                     </div>
                 </div>
             </div>
@@ -120,8 +120,10 @@
   function submitForm(actionType) {
       let form = $('#reportForm');
       if (actionType === 'print') {
+          $('#action').val('print');
           form.attr('action', "{{ route('superuser.report.customer_type_brand.print_report') }}");
       } else {
+          $('#action').val('excel');
           form.attr('action', "{{ route('superuser.report.customer_type_brand.exportReport') }}");
       }
       form.submit();

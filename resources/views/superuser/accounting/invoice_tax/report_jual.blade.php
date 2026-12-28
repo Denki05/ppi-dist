@@ -18,7 +18,7 @@
     </button>
 </div>
 @endif
-    <div class="form-group row">
+    <div class="form-group row rpt-filter-panel">
       <div class="col-md-9">
         <div class="block">
           <div class="block-content">
@@ -38,9 +38,10 @@
               <label class="col-md-2 col-form-label text-left" for="customer">Customer :</label>
               <div class="col-md-4">
                 <select class="js-select2 form-control" id="customer" name="customer" data-placeholder="Select Customer" multiple="multiple">
+                  @php($selectedCustomer = array_filter(explode(',', (string) request('customer', ''))))
                   <option value="all">All</option>
                   @foreach ($customer as $value)
-                    <option value="{{ $value->id }}">{{ $value->name }} {{ $value->text_kota }}</option>
+                    <option value="{{ $value->id }}" {{ in_array((string) $value->id, $selectedCustomer, true) ? 'selected' : '' }}>{{ $value->name }} {{ $value->text_kota }}</option>
                   @endforeach
                 </select>
               </div>
@@ -61,7 +62,10 @@
           </div>
         </div>
       </div>
+    </div>
 
+    <div class="row">
+      <div class="col-12">
       <div class="block">
         <div class="block-content block-content-full">
             <div class="row mb-30">
@@ -88,6 +92,7 @@
             </div>
         </div>
       </div>
+      </div>
     </div>
 @endsection
 
@@ -102,10 +107,13 @@
     $(document).ready(function() {
         $('.js-select2').select2();
 
-        // let bulan = $('#bulan').val();
-
         let datatableUrl = '{{ route('superuser.accounting.invoice_tax.json2') }}';
-        let firstDatatableUrl = datatableUrl + '?bulan=' + bulan + '&customer=all';
+
+        // Filter awal mengikuti pilihan di ReportHub (query string).
+        let bulan = $('#bulan').val();
+        let year = '{{ request('year', '') }}';
+        let customer = $('#customer').val();
+        let firstDatatableUrl = datatableUrl + '?bulan=' + bulan + (year ? '&year=' + year : '') + '&customer=' + (customer && customer.length ? customer : 'all');
 
         var datatable = $('#datatables').DataTable({
           "language": {
@@ -211,14 +219,11 @@
         $('#btn-filter').on('click', function(e) {
             e.preventDefault();
 
-        // Get values for startDate, endDate, and customer from input fields
+        // Get values for bulan and customer from input fields
         let bulan = $('#bulan').val();
         let customer = $('#customer').val();
 
-        // Capture the selected bulan from the dropdown
-        bulan = $('#bulan').val();
-
-        // Construct the new URL with the selected bulan, customer, and date filters
+        // Construct the new URL with the selected bulan and customer
         let newDatatableUrl = datatableUrl + '?bulan=' + bulan  + '&customer=' + customer;
 
         // Reload the DataTable with the updated URL

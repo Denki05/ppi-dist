@@ -19,6 +19,7 @@ use App\Entities\Penjualan\CanvasingItem;
 use App\Entities\Penjualan\SalesOrderItem;
 use App\Entities\Gudang\StockMove;
 use App\Entities\Setting\UserMenu;
+use App\Services\MenuAccessService;
 use DB;
 use Auth;
 use PDF;
@@ -76,6 +77,18 @@ class ReportProductPerformanceController extends Controller
     public function getProductsByBrand(Request $request)
     {
         if ($request->ajax()) {
+            if (!MenuAccessService::canSeeRoute(Auth::user(), $this->route . '.index')) {
+                return response()->json(['message' => 'Forbidden'], 403);
+            }
+
+            $brands = array_values(array_filter((array) $request->input('brand_id', []), function ($value) {
+                return $value !== '' && $value !== null && $value !== 'all';
+            }));
+
+            if (empty($brands)) {
+                return response()->json([]);
+            }
+
             $products = ProductPack::leftJoin('master_products', 'master_products_packaging.product_id', '=', 'master_products.id')
                 ->leftJoin('master_packaging', 'master_products_packaging.packaging_id', '=', 'master_packaging.id')
                 ->select(
@@ -84,7 +97,7 @@ class ReportProductPerformanceController extends Controller
                     'master_products_packaging.name as product_name',
                     'master_packaging.pack_name as product_kemasan'
                 )
-                ->where('master_products.brand_name', $request->brand_id)
+                ->whereIn('master_products.brand_name', $brands)
                 ->get();
 
             return response()->json($products);

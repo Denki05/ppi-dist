@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use App\Entities\Setting\UserMenu;
 use Illuminate\Support\Facades\DB;
 use Auth;
-use COM;
+use PDF;
 
 class ReportEmployeePerformanceController extends Controller
 {
@@ -40,171 +40,72 @@ class ReportEmployeePerformanceController extends Controller
         return view($this->view."index");
     }
 
+    public function print_report(Request $request)
+    {
+        $type = (int) ($request->input('type') ?: $request->input('radios-inline', 1));
+        if (!$request->has('nominal') && $request->has('radios-inline-nominal')) {
+            $request->merge(['nominal' => $request->input('radios-inline-nominal')]);
+        }
+
+        if ($type === 2) {
+            return $this->print_officer($request);
+        }
+
+        return $this->print_pic($request);
+    }
+
     public function print_pic(Request $request)
     {
-        $start = $request->all()['start'];
-        $end = $request->all()['end'];
-        $nominal = $request->input('nominal');
-        $date = date("Y-m");
-
-        $new_date_start = date('d-m-Y', strtotime($start));
-        $new_date_end = date('d-m-Y', strtotime($end));
-
-        $my_report = "C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\report_employee_performance\\pic_report_non_nominal.rpt";
-        $my_pdf = 'C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\report_employee_performance\\export\\pic_report_non_nominal'.$date.'.pdf';
-        
-        $my_server = "LOCAL"; 
-        $my_user = "root"; 
-        $my_password = ""; 
-        $my_database = "ppi-dist";
-        $COM_Object = "CrystalDesignRunTime.Application";
-
-        //-Create new COM object-depends on your Crystal Report version
-        $crapp= New COM($COM_Object) or die("Unable to Create Object");
-        $creport = $crapp->OpenReport($my_report,1); // call rpt report
-
-        //- Set database logon info - must have
-        $creport->Database->Tables(1)->SetLogOnInfo($my_server, $my_database, $my_user, $my_password);
-
-        //- field prompt or else report will hang - to get through
-        $creport->EnableParameterPrompting = FALSE;
-
-        $creport->ParameterFields(2)->SetCurrentValue ("$new_date_start"); 
-        $creport->ParameterFields(3)->SetCurrentValue ("$new_date_end"); 
-
-        // pass parameter record selection formula
-        $creport->RecordSelectionFormula = "{report_customer_type_brand.invoice_date}>=#$start#AND{report_customer_type_brand.invoice_date}<=#$end#";
-
-         //export to PDF process
-        $creport->ExportOptions->DiskFileName=$my_pdf; //export to pdf
-        $creport->ExportOptions->PDFExportAllPages=true;
-        $creport->ExportOptions->DestinationType=1; // export to file
-        $creport->ExportOptions->FormatType=31; // PDF type
-        $creport->Export(false);
- 
-         //------ Release the variables ------
-        $creport = null;
-        $crapp = null;
-        $ObjectFactory = null;
- 
-        $file = 'C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\report_employee_performance\\export\\pic_report_non_nominal'.$date.'.pdf';
- 
-        header("Content-Description: File Transfer"); 
-        header("Content-Type: application/octet-stream"); 
-        header("Content-Transfer-Encoding: Binary"); 
-        header("Content-Disposition: attachment; filename=\"". basename($file) ."\""); 
-        ob_clean();
-        flush();
-        readfile ($file);
-        exit();
+        return $this->renderLocalPdf($request, 'pic', 'PER PIC');
     }
 
     public function print_officer(Request $request)
     {
-        $start = $request->all()['start'];
-        $end = $request->all()['end'];
-        $nominal = $request->input('nominal');
-        $date = date("Y-m");
+        return $this->renderLocalPdf($request, 'officer', 'PER OFFICER');
+    }
 
-        $new_date_start = date('d-m-Y', strtotime($start));
-        $new_date_end = date('d-m-Y', strtotime($end));
+    /**
+     * Omset sales langsung dari data DO, tanpa Crystal Report.
+     */
+    private function renderLocalPdf(Request $request, $column, $label)
+    {
+        $validated = $request->validate([
+            'start' => 'required|date',
+            'end' => 'required|date|after_or_equal:start',
+            'nominal' => 'nullable|integer|in:1,2',
+        ]);
 
-        if($nominal == 1){
-            $my_report = "C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\report_employee_performance\\officer_report_nominal.rpt";
-            $my_pdf = 'C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\report_employee_performance\\export\\officer_report_nominal-'.$date.'.pdf';
-            
-            $my_server = "LOCAL"; 
-            $my_user = "root"; 
-            $my_password = ""; 
-            $my_database = "ppi-dist";
-            $COM_Object = "CrystalDesignRunTime.Application";
-    
-            //-Create new COM object-depends on your Crystal Report version
-            $crapp= New COM($COM_Object) or die("Unable to Create Object");
-            $creport = $crapp->OpenReport($my_report,1); // call rpt report
-    
-            //- Set database logon info - must have
-            $creport->Database->Tables(1)->SetLogOnInfo($my_server, $my_database, $my_user, $my_password);
-    
-            //- field prompt or else report will hang - to get through
-            $creport->EnableParameterPrompting = FALSE;
-    
-            $creport->ParameterFields(2)->SetCurrentValue ("$new_date_start"); 
-            $creport->ParameterFields(3)->SetCurrentValue ("$new_date_end"); 
-    
-            // pass parameter record selection formula
-            $creport->RecordSelectionFormula = "{penjualan_so.so_date}>=#$start#AND{penjualan_so.so_date}<=#$end#";
-    
-             //export to PDF process
-            $creport->ExportOptions->DiskFileName=$my_pdf; //export to pdf
-            $creport->ExportOptions->PDFExportAllPages=true;
-            $creport->ExportOptions->DestinationType=1; // export to file
-            $creport->ExportOptions->FormatType=31; // PDF type
-            $creport->Export(false);
-     
-             //------ Release the variables ------
-            $creport = null;
-            $crapp = null;
-            $ObjectFactory = null;
-     
-            $file = 'C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\report_employee_performance\\export\\officer_report_nominal-'.$date.'.pdf';
-     
-            header("Content-Description: File Transfer"); 
-            header("Content-Type: application/octet-stream"); 
-            header("Content-Transfer-Encoding: Binary"); 
-            header("Content-Disposition: attachment; filename=\"". basename($file) ."\""); 
-            ob_clean();
-            flush();
-            readfile ($file);
-            exit();
-        }elseif($nominal == 2){
-            $my_report = "C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\report_employee_performance\\officer_report_non_nominal.rpt";
-            $my_pdf = 'C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\report_employee_performance\\export\\officer_report_non_nominal-'.$date.'.pdf';
-            
-            $my_server = "LOCAL"; 
-            $my_user = "root"; 
-            $my_password = ""; 
-            $my_database = "ppi-dist";
-            $COM_Object = "CrystalDesignRunTime.Application";
-    
-            //-Create new COM object-depends on your Crystal Report version
-            $crapp= New COM($COM_Object) or die("Unable to Create Object");
-            $creport = $crapp->OpenReport($my_report,1); // call rpt report
-    
-            //- Set database logon info - must have
-            $creport->Database->Tables(1)->SetLogOnInfo($my_server, $my_database, $my_user, $my_password);
-    
-            //- field prompt or else report will hang - to get through
-            $creport->EnableParameterPrompting = FALSE;
-    
-            $creport->ParameterFields(2)->SetCurrentValue ("$new_date_start"); 
-            $creport->ParameterFields(3)->SetCurrentValue ("$new_date_end"); 
-    
-            // pass parameter record selection formula
-            $creport->RecordSelectionFormula = "{penjualan_so.so_date}>=#$start#AND{penjualan_so.so_date}<=#$end#";
-    
-             //export to PDF process
-            $creport->ExportOptions->DiskFileName=$my_pdf; //export to pdf
-            $creport->ExportOptions->PDFExportAllPages=true;
-            $creport->ExportOptions->DestinationType=1; // export to file
-            $creport->ExportOptions->FormatType=31; // PDF type
-            $creport->Export(false);
-     
-             //------ Release the variables ------
-            $creport = null;
-            $crapp = null;
-            $ObjectFactory = null;
-     
-            $file = 'C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\report_employee_performance\\export\\officer_report_non_nominal-'.$date.'.pdf';
-     
-            header("Content-Description: File Transfer"); 
-            header("Content-Type: application/octet-stream"); 
-            header("Content-Transfer-Encoding: Binary"); 
-            header("Content-Disposition: attachment; filename=\"". basename($file) ."\""); 
-            ob_clean();
-            flush();
-            readfile ($file);
-            exit();
-        }
+        $start = $validated['start'];
+        $end = $validated['end'];
+        $showNominal = (int) ($validated['nominal'] ?? 1) !== 2;
+
+        $rows = DB::table('penjualan_do')
+            ->join('penjualan_do_item', 'penjualan_do.id', '=', 'penjualan_do_item.do_id')
+            ->whereBetween('penjualan_do.created_at', [$start . ' 00:00:00', $end . ' 23:59:59'])
+            ->whereNotNull('penjualan_do.' . $column)
+            ->where('penjualan_do.' . $column, '<>', '')
+            ->select(
+                'penjualan_do.' . $column . ' AS name',
+                DB::raw('SUM(penjualan_do_item.qty) AS total_qty'),
+                DB::raw('SUM(penjualan_do_item.total) AS total_omset')
+            )
+            ->groupBy('penjualan_do.' . $column)
+            ->orderBy('penjualan_do.' . $column)
+            ->get();
+
+        $data = [
+            'reportTitle' => 'LAPORAN OMSET SALES ' . $label,
+            'periodLabel' => date('d-m-Y', strtotime($start)) . ' s/d ' . date('d-m-Y', strtotime($end)),
+            'rows' => $rows,
+            'showNominal' => $showNominal,
+            'grandQty' => $rows->sum('total_qty'),
+            'grandOmset' => $rows->sum('total_omset'),
+        ];
+
+        $pdf = PDF::loadView('superuser.report.employee_performance.pdf', $data)
+            ->setPaper('a4', 'portrait');
+        $fileName = 'omset-sales-' . strtolower(str_replace(' ', '-', $label)) . '-' . date('Ymd-His') . '.pdf';
+
+        return $request->boolean('download') ? $pdf->download($fileName) : $pdf->stream($fileName);
     }
 }

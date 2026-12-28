@@ -17,7 +17,7 @@
     </button>
 </div>
 @endif
-    <div class="form-group row">
+    <div class="form-group row rpt-filter-panel">
       <div class="col-md-9">
         <div class="block">
           <div class="block-content">
@@ -25,13 +25,13 @@
               <label class="col-md-2 col-form-label text-left" for="period">Period From :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="periode_from" id="periode_from" >
+                  <input type="date" class="form-control form-control" name="periode_from" id="periode_from" value="{{ request('periode_from', date('Y-m-01')) }}">
                 </div>
               </div>
               <label class="col-md-2 col-form-label text-left" for="product">Period To :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="periode_to" id="periode_to" >
+                  <input type="date" class="form-control form-control" name="periode_to" id="periode_to" value="{{ request('periode_to', date('Y-m-d')) }}">
                 </div>
               </div>
             </div>
@@ -39,9 +39,10 @@
               <label class="col-md-2 col-form-label text-left" for="customer">Customer :</label>
               <div class="col-md-4">
                 <select class="js-select2 form-control" id="customer" name="customer" data-placeholder="Select Customer" multiple="multiple">
+                  @php($selectedCustomer = array_filter(explode(',', (string) request('customer', ''))))
                   <option value="all">All</option>
                   @foreach ($customer as $value)
-                    <option value="{{ $value->id }}">{{ $value->name }} {{ $value->text_kota }}</option>
+                    <option value="{{ $value->id }}" {{ in_array((string) $value->id, $selectedCustomer, true) ? 'selected' : '' }}>{{ $value->name }} {{ $value->text_kota }}</option>
                   @endforeach
                 </select>
               </div>
@@ -62,7 +63,10 @@
           </div>
         </div>
       </div>
+    </div>
 
+    <div class="row">
+      <div class="col-12">
       <div class="block">
         <div class="block-content block-content-full">
             <div class="row mb-30">
@@ -83,6 +87,7 @@
             </div>
         </div>
       </div>
+      </div>
     </div>
 @endsection
 
@@ -101,8 +106,9 @@
         let endDate = $('#periode_to').val();
 
         let datatableUrl = '{{ route('superuser.finance.cashback.json2') }}';
+        let initialCustomer = $('#customer').val();
         let firstDatatableUrl = datatableUrl + '?startDate=' + startDate + '&endDate=' + endDate +
-          '&customer=all';
+          '&customer=' + (initialCustomer && initialCustomer.length ? initialCustomer : 'all');
 
         var datatable = $('#datatables').DataTable({
           "language": {

@@ -28,12 +28,12 @@ class ProductPerformanceTable extends Table
             )
             ->groupBy('master_customer_other_addresses.id');
 
-            if ($request->brand != 'all') {
+            if ($request->filled('brand') && $request->brand != 'all') {
                 $multiple_brand = explode(',', $request->brand);
                 $model->whereIn('master_products.brand_name', $multiple_brand);
             }
 
-            if ($request->product != 'all') {
+            if ($request->filled('product') && $request->product != 'all') {
                 $multiple_product = explode(',', $request->product);
                 $model->whereIn('master_products_packaging.id', $multiple_product);
             }

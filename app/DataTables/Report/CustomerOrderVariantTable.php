@@ -49,13 +49,28 @@ class CustomerOrderVariantTable extends Table
                     )
                     ->groupBy('master_products_packaging.name', 'master_customer_other_addresses.name');
 
-        if($request->customer != 'all') {
-            $model = $model->where('penjualan_so.customer_other_address_id', $request->customer);
+        if ($request->filled('customer') && $request->customer != 'all') {
+            $customers = is_array($request->customer) ? $request->customer : explode(',', $request->customer);
+            $customers = array_filter($customers, function ($v) { return $v !== '' && $v !== 'all'; });
+            if (!empty($customers)) {
+                $model->whereIn('penjualan_so.customer_other_address_id', $customers);
+            }
         }
 
-        if($request->brand_name != 'all') {
-            $multiple_brand = explode(',', $request->brand_name);
-            $model->whereIn('master_products.brand_name', $multiple_brand);
+        if ($request->filled('brand_name') && $request->brand_name != 'all') {
+            $multiple_brand = is_array($request->brand_name) ? $request->brand_name : explode(',', $request->brand_name);
+            $multiple_brand = array_filter($multiple_brand, function ($v) { return $v !== '' && $v !== 'all'; });
+            if (!empty($multiple_brand)) {
+                $model->whereIn('master_products.brand_name', $multiple_brand);
+            }
+        }
+
+        if ($request->filled('product') && $request->product != 'all') {
+            $multiple_product = is_array($request->product) ? $request->product : explode(',', $request->product);
+            $multiple_product = array_filter($multiple_product, function ($v) { return $v !== '' && $v !== 'all'; });
+            if (!empty($multiple_product)) {
+                $model->whereIn('master_products_packaging.id', $multiple_product);
+            }
         }
 
         return $model;

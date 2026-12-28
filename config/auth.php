@@ -71,7 +71,7 @@ return [
     'providers' => [
         'users' => [
             'driver' => 'eloquent',
-            'model' => App\Entities\User::class,
+            'model' => App\Entities\Account\User::class,
         ],
         'superuser' => [
             'driver' => 'eloquent',

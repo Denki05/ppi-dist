@@ -19,7 +19,7 @@
     </button>
 </div>
 @endif
-    <div class="form-group row">
+    <div class="form-group row rpt-filter-panel">
     <div class="col-md-9">
             <div class="block">
             <div class="block-content">
@@ -67,6 +67,10 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <div class="row">
+      <div class="col-12">
       <div class="block">
         <div class="block-content block-content-full">
             <hr>
@@ -101,6 +105,7 @@
               </div>
             </div>
         </div>
+      </div>
       </div>
     </div>
 @endsection
@@ -194,6 +199,9 @@
             }
             if (year) {
                 query += 'year=' + year;
+            }
+            if (window.location.search.indexOf('embed=1') !== -1) {
+                query += (query ? '&' : '') + 'embed=1';
             }
 
             window.location.href = "{{ route('superuser.finance.cashback.pageReportBeli') }}?" + query;

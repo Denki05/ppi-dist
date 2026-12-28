@@ -28,11 +28,18 @@ class InvoiceTaxJualReportTable extends Table
             ')
             ->where('finance_invoice_mitra.type', 1)
             ->where(function ($query) use ($request) {
-                if ($request->customer != 'all') {
-                    $query->where('master_customer_other_addresses.id', $request->customer);
+                if ($request->filled('customer') && $request->customer != 'all') {
+                    $customers = is_array($request->customer) ? $request->customer : explode(',', $request->customer);
+                    $customers = array_filter($customers, function ($v) { return $v !== '' && $v !== 'all'; });
+                    if (!empty($customers)) {
+                        $query->whereIn('master_customer_other_addresses.id', $customers);
+                    }
                 }
-                if (!empty($request->bulan)) {
+                if ($request->filled('bulan')) {
                     $query->whereMonth('finance_invoice_mitra.date', $request->bulan);
+                }
+                if ($request->filled('year')) {
+                    $query->whereYear('finance_invoice_mitra.date', $request->year);
                 }
             })
             ->groupBy('finance_invoice_mitra.id')

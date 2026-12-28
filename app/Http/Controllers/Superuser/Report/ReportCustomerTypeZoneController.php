@@ -7,9 +7,10 @@ use Illuminate\Http\Request;
 use App\Entities\Reports\CustomerZoneReport;
 Use App\Entities\Penjualan\SalesOrder;
 use App\Entities\Setting\UserMenu;
+use App\Services\Report\MatrixReportBuilder;
 use Auth;
-use COM;
 use DB;
+use PDF;
 
 
 class ReportCustomerTypeZoneController extends Controller
@@ -124,64 +125,28 @@ class ReportCustomerTypeZoneController extends Controller
 
     public function print_report(Request $request)
     {
-        // range date
-        $start = $request->all()['start'];
-        $end = $request->all()['end'];
-        $date = date("Y-m");
+        $validated = $request->validate([
+            'start' => 'required|date',
+            'end' => 'required|date|after_or_equal:start',
+        ]);
 
-        // Convert date
-        $new_date_start = date('d-m-Y', strtotime($start));
-        $new_date_end = date('d-m-Y', strtotime($end));
-        
-        $my_report = "C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\operasional\\customer_zone\\report_zone_customer_v3.rpt";
-        $my_pdf = 'C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\operasional\\customer_zone\\export\\customer-type-zone-'.$date.'.pdf';
+        $start = $validated['start'];
+        $end = $validated['end'];
 
-        //- Variables - Server Information 
-        $my_server = "LOCAL"; 
-        $my_user = "root"; 
-        $my_password = ""; 
-        $my_database = "ppi-dist";
-        $COM_Object = "CrystalDesignRunTime.Application";
+        $rows = CustomerZoneReport::whereBetween('invoice_date', [$start, $end])->get();
+        $matrix = MatrixReportBuilder::build($rows, 'customer_zone');
 
-        //-Create new COM object-depends on your Crystal Report version
-        $crapp= New COM($COM_Object) or die("Unable to Create Object");
-        $creport = $crapp->OpenReport($my_report,1); // call rpt report
+        $data = $matrix + [
+            'showNominal' => true,
+            'groupLabel' => 'Zona',
+            'reportTitle' => 'LAPORAN CUSTOMER ZONING',
+            'periodLabel' => date('d-m-Y', strtotime($start)) . ' s/d ' . date('d-m-Y', strtotime($end)),
+        ];
 
-        //- Set database logon info - must have
-        $creport->Database->Tables(1)->SetLogOnInfo($my_server, $my_database, $my_user, $my_password);
+        $pdf = PDF::loadView('superuser.report.partials.matrix_pdf', $data)
+            ->setPaper('a3', 'landscape');
+        $fileName = 'customer-zoning-' . date('Ymd-His') . '.pdf';
 
-        //- field prompt or else report will hang - to get through
-        $creport->EnableParameterPrompting = FALSE;
-
-        // $creport->ParameterFields(1)->SetCurrentValue ("$new_date_start"); // <-- param 2
-        // $creport->ParameterFields(2)->SetCurrentValue ("$new_date_end"); // <-- param 2
-        $creport->ParameterFields(2)->SetCurrentValue($new_date_start);
-        $creport->ParameterFields(3)->SetCurrentValue($new_date_end);
-
-        // pass parameter record selection formula
-        $creport->RecordSelectionFormula = "ISNULL({report_customer_zone.invoice_date})OR{report_customer_zone.invoice_date}>=#$start#AND{report_customer_zone.invoice_date}<=#$end#";
-
-        //export to PDF process
-        $creport->ExportOptions->DiskFileName=$my_pdf; //export to pdf
-        $creport->ExportOptions->PDFExportAllPages=true;
-        $creport->ExportOptions->DestinationType=1; // export to file
-        $creport->ExportOptions->FormatType=31; // PDF type
-        $creport->Export(false);
-
-        //------ Release the variables ------
-        $creport = null;
-        $crapp = null;
-        $ObjectFactory = null;
-
-        $file = 'C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\operasional\\customer_zone\\export\\customer-type-zone-'.$date.'.pdf';
-
-        header("Content-Description: File Transfer"); 
-        header("Content-Type: application/octet-stream"); 
-        header("Content-Transfer-Encoding: Binary"); 
-        header("Content-Disposition: attachment; filename=\"". basename($file) ."\""); 
-        ob_clean();
-        flush();
-        readfile ($file);
-        exit();
+        return $request->boolean('download') ? $pdf->download($fileName) : $pdf->stream($fileName);
     }
 }

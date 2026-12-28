@@ -6,7 +6,8 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Entities\Reports\CustomerTypeBrandReports;
 use App\Entities\Reports\CustomerTypeBrandReportsLog;
-use App\Exports\Reports\CustomerTypeBrandReportUvExport;
+use App\Exports\Reports\MatrixReportExport;
+use App\Services\Report\MatrixReportBuilder;
 Use App\Entities\Penjualan\SalesOrder;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Entities\Setting\UserMenu;
@@ -14,7 +15,6 @@ use Carbon\Carbon;
 use Exception;
 use PDF;
 use Auth;
-use COM;
 use DB;
 
 
@@ -77,142 +77,44 @@ class ReportCustomerTypeBrandUVController extends Controller
 
     public function print_report(Request $request)
     {
-        $validatedData = $request->validate([
-            'start' => 'required|date',
-            'end' => 'required|date|after_or_equal:start',
-            'type' => 'required|integer|in:1,2',
-            'nominal' => 'required|integer|in:1,2',
-        ]);
-
-        $start = $validatedData['start'];
-        $end = $validatedData['end'];
-        $type = $validatedData['type'];
-        $nominal = $validatedData['nominal'];
-        $new_date_start = date('d-m-Y', strtotime($start));
-        $new_date_end = date('d-m-Y', strtotime($end));
-
-        $reportPath = "C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\uv\\";
-        $exportPath = $reportPath . "export\\";
-        
-        // Select report based on type and nominal
-        if ($type == 1) {
-            $reportName = $nominal == 1 ? "customer_type_brand_uv.rpt" : "customer_type_brand_uv.rpt";
-            $pdfName = $nominal == 1 ? "customer-type-brand-uv" : "customer-type-brand-uv";
-        } elseif ($type == 2) {
-            $reportName = $nominal == 1 ? "register_by_zone_uv.rpt" : "register_by_zone_uv.rpt";
-            $pdfName = $nominal == 1 ? "customer-zone-uv-" : "customer-zone-uv-";
-        }
-
-        $my_report = $reportPath . $reportName;
-        $my_pdf = $exportPath . $pdfName . date("Y-m") . ".pdf";
-
-        try {
-            if (!file_exists($my_report)) {
-                return response()->json(['error' => 'Report file not found'], 404);
-            }
-
-            $crapp = new COM("CrystalDesignRunTime.Application");
-            $creport = $crapp->OpenReport($my_report, 1);
-            $creport->Database->Tables(1)->SetLogOnInfo("LOCAL", "ppi_araya", "root", "");
-
-            $creport->EnableParameterPrompting = false;
-            $creport->ParameterFields(2)->SetCurrentValue($new_date_start);
-            $creport->ParameterFields(3)->SetCurrentValue($new_date_end);
-            $creport->RecordSelectionFormula = "{report_customer_type_brand_history1.invoice_date}>=#$start# AND {report_customer_type_brand_history1.invoice_date}<=#$end#";
-
-            $creport->ExportOptions->DiskFileName = $my_pdf;
-            $creport->ExportOptions->PDFExportAllPages = true;
-            $creport->ExportOptions->DestinationType = 1;
-            $creport->ExportOptions->FormatType = 31;
-            $creport->Export(false);
-
-            $creport = null;
-            $crapp = null;
-
-            if (file_exists($my_pdf)) {
-                return response()->download($my_pdf, basename($my_pdf));
-            } else {
-                return response()->json(['error' => 'PDF not generated'], 500);
-            }
-        } catch (\Exception $e) {
-            \Log::error('Report generation failed: ' . $e->getMessage());
-            return response()->json(['error' => 'An error occurred while generating the report'], 500);
-        }
+        // Endpoint lama (Crystal) diarahkan ke generator PDF lokal.
+        return $this->print_report_2($request);
     }
 
     public function print_report_2(Request $request)
     {
-        // Validasi input
         $validated = $request->validate([
             'start' => 'required|date',
             'end' => 'required|date|after_or_equal:start',
+            'type' => 'nullable|integer|in:1,2',
+            'nominal' => 'nullable|integer|in:1,2',
         ]);
 
-        // Parsing tanggal dengan format yang lebih aman
-        $startDate = Carbon::createFromFormat('Y-m-d', $validated['start'])->format('Y-m-d');
-        $endDate = Carbon::createFromFormat('Y-m-d', $validated['end'])->format('Y-m-d');
+        $start = $validated['start'];
+        $end = $validated['end'];
+        $type = (int) ($validated['type'] ?? 1);
+        $nominal = (int) ($validated['nominal'] ?? 1);
 
-        // Query data dari database
-        $query = CustomerTypeBrandReportsLog::selectRaw('
-                customer_type, 
-                customer_name, 
-                customer_kota, 
-                invoice_brand, 
-                SUM(invoice_qty) as total_qty, 
-                SUM(invoice_purchase) as total_purchase
-            ')
-            ->whereBetween('invoice_date', [$startDate, $endDate])
-            ->groupBy('customer_type', 'customer_name', 'customer_kota', 'invoice_brand')
-            ->orderBy('customer_type')
-            ->orderBy('customer_name');
+        $rows = CustomerTypeBrandReportsLog::whereBetween('invoice_date', [$start, $end])->get();
+        $groupField = $type === 2 ? 'customer_zone' : 'customer_type';
 
-        // Eksekusi query utama
-        $data = $query->get();
+        $matrix = MatrixReportBuilder::build($rows, $groupField);
 
-        // List brand yang digunakan untuk menghindari duplikasi kode
-        $brands = ['GCF', 'Senses', 'PPI FF', 'PPI NON FF', 'PPI X'];
+        $data = $matrix + [
+            'showNominal' => $nominal !== 2,
+            'groupLabel' => $type === 2 ? 'Zona' : 'Kategori',
+            'reportTitle' => $type === 2
+                ? 'LAPORAN REGISTER CUSTOMER UV BY ZONE'
+                : 'LAPORAN REGISTER CUSTOMER UV',
+            'periodLabel' => date('d-m-Y', strtotime($start)) . ' s/d ' . date('d-m-Y', strtotime($end)),
+        ];
 
-        // Group data berdasarkan customer_type
-        $groupedData = $data->groupBy('customer_type')->map(function ($items) use ($brands) {
-            $totals = [];
+        $pdf = PDF::loadView('superuser.report.partials.matrix_pdf', $data)
+            ->setPaper('a3', 'landscape');
+        $fileName = 'register-customer-uv-' . date('Ymd-His') . '.pdf';
 
-            // Hitung total per kategori
-            foreach ($brands as $brand) {
-                $totals["total_{$brand}_qty"] = $items->where('invoice_brand', $brand)->sum('total_qty') ?: 0;
-                $totals["total_{$brand}_purchase"] = $items->where('invoice_brand', $brand)->sum('total_purchase') ?: 0;
-            }
-
-            $totals['total_customer_qty'] = $items->sum('total_qty') ?: 0;
-            $totals['total_customer_purchase'] = $items->sum('total_purchase') ?: 0;
-
-            return ['items' => $items, 'totals' => $totals];
-        });
-
-        // Hitung total global dengan query yang sudah dikloning
-        $globalTotals = [];
-        foreach ($brands as $brand) {
-            $globalTotals["total_{$brand}_qty"] = $data->where('invoice_brand', $brand)->sum('total_qty') ?: 0;
-            $globalTotals["total_{$brand}_purchase"] = $data->where('invoice_brand', $brand)->sum('total_purchase') ?: 0;
-        }
-
-        $globalTotals['total_customer_qty'] = $data->sum('total_qty') ?: 0;
-        $globalTotals['total_customer_purchase'] = $data->sum('total_purchase') ?: 0;
-
-        // Data untuk dikirim ke PDF
-        $pdfData = compact('groupedData', 'globalTotals', 'startDate', 'endDate');
-
-        // Generate PDF
-        $pdf = PDF::loadView('superuser.report.customer_type_brand_uv.pdf_export_uv', $pdfData)
-                ->setPaper('a3', 'landscape');
-
-        // Jika ingin di-download
-        if ($request->has('download')) {
-            return $pdf->download("Laporan-Customer-Type-Brand-UV.pdf");
-        }
-
-        return $pdf->stream("Laporan-Customer-Type-Brand-UV.pdf");
+        return $request->boolean('download') ? $pdf->download($fileName) : $pdf->stream($fileName);
     }
-
     public function removeDt(Request $request)
     {
         DB::table('report_customer_type_brand_history')->truncate();
@@ -220,83 +122,34 @@ class ReportCustomerTypeBrandUVController extends Controller
 
         return redirect()->back()->with('message', 'Berhasil remove data!');
     }
-
     public function exportReport(Request $request)
     {
-        $startDate = $request->start;
-        $endDate = $request->end;
+        $validated = $request->validate([
+            'start' => 'required|date',
+            'end' => 'required|date|after_or_equal:start',
+            'type' => 'nullable|integer|in:1,2',
+            'nominal' => 'nullable|integer|in:1,2',
+        ]);
 
-        // Ambil daftar brand unik
-        $brands = DB::table('report_customer_type_brand_history')
-            ->distinct()
-            ->pluck('invoice_brand')
-            ->toArray();
+        $start = $validated['start'];
+        $end = $validated['end'];
+        $type = (int) ($validated['type'] ?? 1);
+        $nominal = (int) ($validated['nominal'] ?? 1);
 
-        // Ambil data utama
-        $data = DB::table('report_customer_type_brand_history')
-            ->select(
-                'customer_type',
-                'customer_name',
-                'customer_kota',
-                'invoice_brand',
-                DB::raw('SUM(invoice_qty) as total_qty'),
-                DB::raw('SUM(invoice_purchase) as total_purchase')
-            )
-            ->whereBetween('invoice_date', [$startDate, $endDate])
-            ->groupBy('customer_type', 'customer_name', 'customer_kota', 'invoice_brand')
-            ->get();
+        $rows = CustomerTypeBrandReportsLog::whereBetween('invoice_date', [$start, $end])->get();
+        $groupField = $type === 2 ? 'customer_zone' : 'customer_type';
 
-        // Inisialisasi struktur data
-        $groupedData = [];
-        $globalTotals = [];
-
-        foreach ($brands as $brand) {
-            $globalTotals["total_{$brand}_qty"] = 0;
-            $globalTotals["total_{$brand}_purchase"] = 0;
-        }
-        $globalTotals['total_customer_qty'] = 0;
-        $globalTotals['total_customer_purchase'] = 0;
-
-        foreach ($data as $row) {
-            $kategori = $row->customer_type;
-
-            if (!isset($groupedData[$kategori])) {
-                $groupedData[$kategori] = [
-                    'items' => collect(),
-                    'totals' => [],
-                ];
-
-                foreach ($brands as $brand) {
-                    $groupedData[$kategori]['totals']["total_{$brand}_qty"] = 0;
-                    $groupedData[$kategori]['totals']["total_{$brand}_purchase"] = 0;
-                }
-                $groupedData[$kategori]['totals']['total_customer_qty'] = 0;
-                $groupedData[$kategori]['totals']['total_customer_purchase'] = 0;
-            }
-
-            // Tambahkan item ke kategori
-            $groupedData[$kategori]['items']->push($row);
-
-            $qty = $row->total_qty;
-            $purchase = $row->total_purchase;
-            $brand = $row->invoice_brand;
-
-            // Tambahkan subtotal per kategori
-            $groupedData[$kategori]['totals']["total_{$brand}_qty"] += $qty;
-            $groupedData[$kategori]['totals']["total_{$brand}_purchase"] += $purchase;
-            $groupedData[$kategori]['totals']['total_customer_qty'] += $qty;
-            $groupedData[$kategori]['totals']['total_customer_purchase'] += $purchase;
-
-            // Tambahkan ke total keseluruhan
-            $globalTotals["total_{$brand}_qty"] += $qty;
-            $globalTotals["total_{$brand}_purchase"] += $purchase;
-            $globalTotals['total_customer_qty'] += $qty;
-            $globalTotals['total_customer_purchase'] += $purchase;
-        }
+        $matrix = MatrixReportBuilder::build($rows, $groupField);
 
         return Excel::download(
-            new CustomerTypeBrandReportUvExport($groupedData, $globalTotals, $brands),
-            'laporan_customer_type_brand.xlsx'
+            new MatrixReportExport(
+                $matrix['groupedData'],
+                $matrix['globalTotals'],
+                $matrix['brands'],
+                $type === 2 ? 'Zona' : 'Kategori',
+                $nominal !== 2
+            ),
+            'register-customer-uv-' . date('Ymd-His') . '.xlsx'
         );
     }
 }

@@ -41,6 +41,9 @@ Route::group([
         Route::get('/print_product', 'ProductController@print_product')->name('print_product');
         Route::post('/get_category', 'ProductController@get_category')->name('get_category');
         Route::get('/update_category_type_pack', 'ProductController@update_category_type_pack')->name('update_category_type_pack');
+        Route::get('/pageReport', 'ProductController@pageReport')->name('pageReport');
+        Route::get('/json2', 'ProductController@json2')->name('json2');
+        Route::get('/print_product_material', 'ProductController@print_product_material')->name('print_product_material');
         Route::get('/inactiveStatus/{id}', 'ProductController@inactiveStatus')->name('inactiveStatus');
         Route::get('/activeStatus/{id}', 'ProductController@activeStatus')->name('activeStatus');
         Route::post('/update_ratio', 'ProductController@update_ratio')->name('update_ratio');
@@ -128,6 +131,10 @@ Route::group([
         Route::get('/gps_maps', 'CustomerController@gpsEditor')->name('gps_maps');
         Route::get('/gps_maps/json', 'CustomerController@gpsEditorJson')->name('gps_maps.json');
         Route::post('/gps_maps/update', 'CustomerController@gpsEditorUpdate')->name('gps_maps.update');
+        // Alias lama, dipertahankan agar view/cache lama yang masih memakai nama gps_editor.* tidak error.
+        Route::get('/gps_editor', 'CustomerController@gpsEditor')->name('gps_editor');
+        Route::get('/gps_editor/json', 'CustomerController@gpsEditorJson')->name('gps_editor.json');
+        Route::post('/gps_editor/update', 'CustomerController@gpsEditorUpdate')->name('gps_editor.update');
         Route::get('/update_pic', 'CustomerController@update_pic')->name('update_pic');
         Route::get('/changeStatusActive/{id}', 'CustomerController@changeStatusActive')->name('changeStatusActive');
         Route::get('/changeStatusInactive/{id}', 'CustomerController@changeStatusInactive')->name('changeStatusInactive');

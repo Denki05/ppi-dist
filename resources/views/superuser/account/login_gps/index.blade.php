@@ -55,7 +55,7 @@
         <select class="form-control js-select2" id="user_id" name="user_id" data-placeholder="Cari nama atau username">
           <option value="">Semua user</option>
           @foreach($users as $user)
-            <option value="{{ $user->id }}" {{ (string) ($filters['user_id'] ?? '') === (string) $user->id ? 'selected' : '' }}>{{ $user->name ?: $user->username }} ({{ $user->username }})</option>
+            <option value="{{ $user->id }}" {{ (string) ($filters['user_id'] ?? request('user_id')) === (string) $user->id ? 'selected' : '' }}>{{ $user->name ?: $user->username }} ({{ $user->username }})</option>
           @endforeach
         </select>
       </div>

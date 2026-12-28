@@ -335,24 +335,30 @@
         <div class="pf-field pf-field-customer">
           <label for="customer">Customer</label>
           <select class="js-select2 form-control" id="customer" name="customer" data-placeholder="Semua Customer" multiple="multiple">
+            @php($selectedCustomer = array_filter(explode(',', (string) request('customer', ''))))
             <option value="all">All</option>
             @foreach ($customer as $value)
-              <option value="{{ $value->id }}">{{ $value->name }} {{ $value->text_kota }}</option>
+              <option value="{{ $value->id }}" {{ in_array((string) $value->id, $selectedCustomer, true) ? 'selected' : '' }}>{{ $value->name }} {{ $value->text_kota }}</option>
             @endforeach
           </select>
         </div>
         <div class="pf-field pf-field-role">
           <label for="role">Jenis</label>
           <select class="form-control" id="role" name="role" data-placeholder="Pilih jenis">
-            <option value="sm" selected>SM / AM</option>
-            <option value="asm">ASM</option>
-            <option value="ao">AO / PIC</option>
+            @php($selectedRole = request('role', 'sm'))
+            <option value="sm" {{ $selectedRole === 'sm' ? 'selected' : '' }}>SM / AM</option>
+            <option value="asm" {{ $selectedRole === 'asm' ? 'selected' : '' }}>ASM</option>
+            <option value="ao" {{ $selectedRole === 'ao' ? 'selected' : '' }}>AO / PIC</option>
           </select>
         </div>
         <div class="pf-field pf-field-sales">
           <label for="sales_name">Nama</label>
           <select class="js-select2 form-control" id="sales_name" name="name" data-placeholder="Semua" multiple="multiple">
+            @php($selectedSalesName = array_filter(explode(',', (string) request('name', ''))))
             <option value="all">All</option>
+            @foreach($selectedSalesName as $sn)
+              <option value="{{ $sn }}" selected>{{ $sn }}</option>
+            @endforeach
           </select>
         </div>
         <div class="pf-action">
@@ -437,8 +443,13 @@
         $('.js-select2').select2();
         // Hanya tiga opsi: tanpa kotak pencarian di dropdown.
         $('#role').select2({ minimumResultsForSearch: Infinity });
-        $('#customer').val(['all']).trigger('change');
-        $('#sales_name').val(['all']).trigger('change');
+        // Customer dari ReportHub (query string) dipertahankan bila ada.
+        if (!$('#customer').val() || !$('#customer').val().length) {
+            $('#customer').val(['all']).trigger('change');
+        }
+        if (!$('#sales_name').val() || !$('#sales_name').val().length) {
+            $('#sales_name').val(['all']).trigger('change');
+        }
 
         // Satu input periode (flatpickr range); nilai Y-m-d disimpan ke input
         // hidden agar query builder & export tidak berubah.

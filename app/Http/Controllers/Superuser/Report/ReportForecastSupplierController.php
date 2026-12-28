@@ -48,63 +48,71 @@ class ReportForecastSupplierController extends Controller
 
     public function printReport(Request $request)
     {
-        $start = $request->all()['start'];
-        $end = $request->all()['end'];
-        $vendor = $request->all()['vendor'];
-        $date = date("Y-m");
+        $validated = $request->validate([
+            'start' => 'required|date',
+            'end' => 'required|date|after_or_equal:start',
+            'vendor' => 'nullable|string',
+            'vendor_name' => 'nullable|string',
+        ]);
 
-        // dd($vendor);
+        $start = $validated['start'];
+        $end = $validated['end'];
+        $vendor = trim((string) ($validated['vendor'] ?? ($validated['vendor_name'] ?? '')));
+        $date = date("Y-m-d-His");
 
-        // Convert date
-        $new_date_start = date('d-m-Y', strtotime($start));
-        $new_date_end = date('d-m-Y', strtotime($end));
+        $my_report = public_path('cr/report/forecasting_principal/forecasting_principal_v2.rpt');
+        $exportDir = public_path('cr/report/forecasting_principal/export');
+        if (!is_dir($exportDir)) {
+            @mkdir($exportDir, 0775, true);
+        }
+        $fileName = 'forcasting-principal-' . $date . '.pdf';
+        $my_pdf = $exportDir . DIRECTORY_SEPARATOR . $fileName;
 
-        $my_report = "C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\forecasting_principal\\forecasting_principal_v2.rpt";
-        $my_pdf = 'C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\forecasting_principal\\export\\forcasting-principal'.$date.'.pdf';
+        if (!class_exists('COM')) {
+            return response('Ekstensi COM Crystal Report tidak tersedia di server ini.', 500);
+        }
 
-        $my_server = "SERVER 2"; 
-        $my_user = "dev_denki"; 
-        $my_password = "Denki@05121996"; 
+        $my_server = "SERVER 2";
+        $my_user = "dev_denki";
+        $my_password = "Denki@05121996";
         $my_database = "ppi_araya";
         $COM_Object = "CrystalDesignRunTime.Application";
 
-        //-Create new COM object-depends on your Crystal Report version
-        $crapp= New COM($COM_Object) or die("Unable to Create Object");
-        $creport = $crapp->OpenReport($my_report,1); // call rpt report
+        try {
+            $crapp = new COM($COM_Object);
+            $creport = $crapp->OpenReport($my_report, 1);
 
-        //- Set database logon info - must have
-        $creport->Database->Tables(1)->SetLogOnInfo($my_server, $my_database, $my_user, $my_password);
+            $creport->Database->Tables(1)->SetLogOnInfo($my_server, $my_database, $my_user, $my_password);
+            $creport->EnableParameterPrompting = false;
 
-        //- field prompt or else report will hang - to get through
-        $creport->EnableParameterPrompting = FALSE;
+            $formula = "ISNULL({Command.tanggal_so})OR{Command.tanggal_so}>=#$start#AND{Command.tanggal_so}<=#$end#";
+            if ($vendor !== '' && strtolower($vendor) !== 'all') {
+                $escapedVendor = str_replace("'", "''", $vendor);
+                $formula .= "AND{Command.nama_vendor}='$escapedVendor'";
+            }
+            $creport->RecordSelectionFormula = $formula;
 
-        // $creport->ParameterFields(3)->SetCurrentValue ("$new_date_start"); 
-        // $creport->ParameterFields(4)->SetCurrentValue ("$new_date_end"); 
+            $creport->ExportOptions->DiskFileName = $my_pdf;
+            $creport->ExportOptions->PDFExportAllPages = true;
+            $creport->ExportOptions->DestinationType = 1; // export to file
+            $creport->ExportOptions->FormatType = 31; // PDF type
+            $creport->Export(false);
 
-        // pass parameter record selection formula
-        $creport->RecordSelectionFormula = "ISNULL({Command.tanggal_so})OR{Command.tanggal_so}>=#$start#AND{Command.tanggal_so}<=#$end#AND{Command.nama_vendor}='$vendor'";
+            $creport = null;
+            $crapp = null;
+        } catch (\Throwable $e) {
+            return response('Gagal membuat PDF Crystal Report: ' . $e->getMessage(), 500);
+        }
 
-         //export to PDF process
-        $creport->ExportOptions->DiskFileName=$my_pdf; //export to pdf
-        $creport->ExportOptions->PDFExportAllPages=true;
-        $creport->ExportOptions->DestinationType=1; // export to file
-        $creport->ExportOptions->FormatType=31; // PDF type
-        $creport->Export(false);
- 
-         //------ Release the variables ------
-        $creport = null;
-        $crapp = null;
-        $ObjectFactory = null;
- 
-        $file = 'C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\forecasting_principal\\export\\forcasting-principal'.$date.'.pdf';
- 
-        header("Content-Description: File Transfer"); 
-        header("Content-Type: application/octet-stream"); 
-        header("Content-Transfer-Encoding: Binary"); 
-        header("Content-Disposition: attachment; filename=\"". basename($file) ."\""); 
-        ob_clean();
-        flush();
-        readfile ($file);
-        exit();
+        if (!file_exists($my_pdf)) {
+            return response('File PDF hasil Crystal Report tidak ditemukan.', 500);
+        }
+
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return response()->file($my_pdf, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => $disposition . '; filename="' . $fileName . '"',
+        ]);
     }
 }

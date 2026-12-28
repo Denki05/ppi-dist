@@ -296,8 +296,9 @@ class PiutangFakturTable extends Table
      */
     public function filterOptions(Request $request)
     {
+        // Hub report hanya memakai daftar nama sales; customerOptions() tidak
+        // dihitung agar query piutang tidak dijalankan dua kali.
         return [
-            'customers' => $this->customerOptions($request),
             'roles' => $this->roleOptions($request),
         ];
     }
@@ -508,7 +509,9 @@ class PiutangFakturTable extends Table
             'data' => $pages[$pageIndex],
             'summary' => $summary,
             'filterOptions' => $this->roleOptions($request),
-            'customerOptions' => $this->customerOptions($request),
+            // Halaman laporan memakai customerOptions; hub report tidak
+            // (flag fromHub) agar query piutang tidak dijalankan dua kali.
+            'customerOptions' => $request->boolean('fromHub') ? [] : $this->customerOptions($request),
             'paging' => [
                 'page' => $pageIndex,
                 'pages' => count($pages),

@@ -7,6 +7,7 @@ use App\Http\Controllers\ProductAssetsController;
 use App\Http\Controllers\Api\PickerApiController;
 use App\Http\Controllers\Api\AoSalesOrderApiController;
 use App\Http\Controllers\Api\WmsAuthController;
+use App\Http\Controllers\ReportRequestController;
 
 Route::get('customers', [ApiCustomerController::class, 'getApiDataCustomer']);
 Route::get('listMarketNasional', [ApiCustomerController::class, 'getListMarketNasional']);
@@ -110,4 +111,7 @@ Route::group(['middleware' => 'picker.auth', 'prefix' => 'picker'], function () 
     Route::post('tasks/{id}/pack', [PickerApiController::class, 'packTask']);
     Route::get('tasks/{id}/label', [PickerApiController::class, 'printLabel']);
 });
+
+// Request Report (dipakai modul MIS: UI -> API -> export .rpt -> return PDF)
+Route::post('/request/report', [ReportRequestController::class, 'handle']);
 

@@ -55,7 +55,7 @@
               <select class="form-control js-select2" name="vendor_name" id="vendor_name">
                 <option value="">Select Vendor</option>
                 @foreach($vendor AS $row)
-                <option value="{{$row->name}}">{{$row->name}}</option>
+                <option value="{{$row->name}}" {{ (string) request('vendor_name') === (string) $row->name ? 'selected' : '' }}>{{$row->name}}</option>
                 @endforeach
               </select>
             </div>   
@@ -66,13 +66,13 @@
           <div class="col-lg-3">
             <div class="form-group">
               <label>Set Period From</label>
-              <input type="date" name="period_from" id="period_from" class="form-control">
+              <input type="date" name="period_from" id="period_from" class="form-control" value="{{ request('periode_from', request('period_from', date('Y-m-01'))) }}">
             </div>   
           </div>
           <div class="col-lg-3">
             <div class="form-group">
               <label>Set Period To</label>
-              <input type="date" name="period_to" id="period_to" class="form-control">
+              <input type="date" name="period_to" id="period_to" class="form-control" value="{{ request('periode_to', request('period_to', date('Y-m-d'))) }}">
             </div>   
           </div>
           <div class="col-lg-3">
@@ -100,19 +100,26 @@
       $('.js-select2').select2();
 
       $('#printReport').on('click', function(e) {
-        e.preventDefault(); // prevent the form submit
+        e.preventDefault();
         let start = $('#period_from').val();
         let end = $('#period_to').val();
-        let vendorName = $('#vendor_name').val();
-        
-        $.ajax({
-           type:'POST',
-           url:"{{ route('superuser.report.forecast_supplier.printReport') }}",
-           data:{"_token": "{{ csrf_token() }}", "start":start, "end":end, "vendor":vendorName},
-           success:function(response){
-            // console.log(response);
-           }
+        let vendorName = $('#vendor_name').val() || '';
+
+        // Laporan Forecasting masih memakai template Crystal; submit form
+        // biasa agar file PDF langsung terunduh (AJAX tidak bisa memicu
+        // download dari respons biner).
+        let $form = $('<form>', {
+          method: 'POST',
+          action: "{{ route('superuser.report.forecast_supplier.printReport') }}",
+          target: '_blank'
         });
+        $form.append($('<input>', { type: 'hidden', name: '_token', value: "{{ csrf_token() }}" }));
+        $form.append($('<input>', { type: 'hidden', name: 'start', value: start }));
+        $form.append($('<input>', { type: 'hidden', name: 'end', value: end }));
+        $form.append($('<input>', { type: 'hidden', name: 'vendor', value: vendorName }));
+        $('body').append($form);
+        $form.trigger('submit');
+        $form.remove();
       })
     });
   </script>

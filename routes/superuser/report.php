@@ -94,6 +94,7 @@ Route::group([
 
     Route::group(['as' => 'employee_performance.', 'prefix' => '/employee_performance'], function () {
         Route::get('/', 'ReportEmployeePerformanceController@index')->name('index');
+        Route::post('/print_report', 'ReportEmployeePerformanceController@print_report')->name('print_report');
         Route::post('/print_pic', 'ReportEmployeePerformanceController@print_pic')->name('print_pic');
         Route::post('/print_officer', 'ReportEmployeePerformanceController@print_officer')->name('print_officer');
     });
@@ -101,8 +102,16 @@ Route::group([
 
     Route::group(['as' => 'employee_performance_product.', 'prefix' => '/employee_performance_product'], function () {
         Route::get('/', 'ReportEmployeePerformanceProductController@index')->name('index');
+        Route::post('/print_report', 'ReportEmployeePerformanceProductController@printReport')->name('print_report');
     });
     Route::resource('employee_performance_product', 'ReportEmployeePerformanceProductController');
+
+    Route::group(['as' => 'summary_customer_product.', 'prefix' => '/summary_customer_product'], function () {
+        Route::get('/', 'ReportSummaryCustomerProductController@index')->name('index');
+        Route::get('/getProductsByBrand', 'ReportSummaryCustomerProductController@getProductsByBrand')->name('getProductsByBrand');
+        Route::post('/print_report', 'ReportSummaryCustomerProductController@print_report')->name('print_report');
+    });
+    Route::resource('summary_customer_product', 'ReportSummaryCustomerProductController');
 
     Route::group(['as' => 'variant_year.', 'prefix' => '/variant_year'], function () {
         Route::get('/', 'ReportVariantYearController@index')->name('index');

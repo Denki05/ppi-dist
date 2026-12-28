@@ -21,23 +21,24 @@
 </div>
 @endif
 
-<form action="{{ route('superuser.report.product_high_sell.print_report') }}" method="POST">
+<form action="{{ route('superuser.report.product_high_sell.print_report') }}" method="POST" onsubmit="return false;">
   @csrf
-  <div class="form-group row">
+  <div class="rpt-filter-panel form-group row">
     <div class="col-md-9">
       <div class="block">
         <div class="block-content">
           <div class="form-group row">
             <label class="col-md-2 col-form-label text-left" for="periode_from">Period From :</label>
             <div class="col-md-4">
-              <input type="date" class="form-control" name="periode_from" id="periode_from" required value="{{ date('Y-m-01') }}">
+              <input type="date" class="form-control" name="periode_from" id="periode_from" required value="{{ request('periode_from', request('start_date', date('Y-m-01'))) }}">
             </div>
             <label class="col-md-2 col-form-label text-left" for="brand_name">Brand / Merek :</label>
             <div class="col-md-4">
+              @php($selectedBrand = array_filter(explode(',', (string) request('brand_name', ''))))
               <select class="js-select2 form-control" id="brand_name" name="brand_name[]"  data-placeholder="Pilih Brand" multiple required>
                 <option value="all">All</option>
                 @foreach ($brand as $value)
-                  <option value="{{ $value->brand_name }}">{{ $value->brand_name }}</option>
+                  <option value="{{ $value->brand_name }}" {{ in_array((string) $value->brand_name, $selectedBrand, true) ? 'selected' : '' }}>{{ $value->brand_name }}</option>
                 @endforeach
               </select>
             </div>
@@ -45,14 +46,15 @@
           <div class="form-group row">
             <label class="col-md-2 col-form-label text-left" for="periode_to">Period To :</label>
             <div class="col-md-4">
-              <input type="date" class="form-control" name="periode_to" id="periode_to" required value="{{ date('Y-m-d') }}">
+              <input type="date" class="form-control" name="periode_to" id="periode_to" required value="{{ request('periode_to', request('end_date', date('Y-m-d'))) }}">
             </div>
             <label class="col-md-2 col-form-label text-left" for="kemasan">Kemasan :</label>
             <div class="col-md-4">
+              @php($selectedKemasan = array_filter(explode(',', (string) request('kemasan', ''))))
               <select class="js-select2 form-control" id="kemasan" name="kemasan[]" data-placeholder="Pilih Kemasan" multiple required>
                 <option value="all">All</option>
                 @foreach ($kemasan as $value)
-                  <option value="{{ $value->pack_name }}">{{ $value->pack_name }}</option>
+                  <option value="{{ $value->pack_name }}" {{ in_array((string) $value->pack_name, $selectedKemasan, true) ? 'selected' : '' }}>{{ $value->pack_name }}</option>
                 @endforeach
               </select>
             </div>
@@ -61,20 +63,21 @@
             <label class="col-md-2 col-form-label text-left">Type Report :</label>
             <div class="col-md-4">
               <label class="form-check form-check-inline mb-0">
-                <input class="form-check-input" type="radio" name="type" value="1" required>
+                <input class="form-check-input" type="radio" name="type" value="1" required {{ (string) request('type') === '1' ? 'checked' : '' }}>
                 <span class="ml-1">Semester</span>
               </label>
               <label class="form-check form-check-inline mb-0">
-                <input class="form-check-input" type="radio" name="type" value="2" required>
+                <input class="form-check-input" type="radio" name="type" value="2" required {{ (string) request('type') === '2' ? 'checked' : '' }}>
                 <span class="ml-1">Zone</span>
               </label>
             </div>
             <label class="col-md-2 col-form-label text-left" for="product">Produk / Variant :</label>
             <div class="col-md-4">
+              @php($selectedProduct = array_filter(explode(',', (string) request('product', ''))))
               <select class="js-select2 form-control" id="product" name="product[]" data-placeholder="Pilih Produk (mengikuti Brand & Kemasan)" multiple required>
                 <option value="all">All</option>
                 @foreach ($product as $value)
-                  <option value="{{ $value->id }}" data-brand="{{ $value->brand_name }}" data-pack="{{ optional($value->packaging)->pack_name }}">{{ $value->code }} - {{ $value->name }} / {{ optional($value->packaging)->pack_name }} ({{ $value->brand_name }})</option>
+                  <option value="{{ $value->id }}" data-brand="{{ $value->brand_name }}" data-pack="{{ optional($value->packaging)->pack_name }}" {{ in_array((string) $value->id, $selectedProduct, true) ? 'selected' : '' }}>{{ $value->code }} - {{ $value->name }} / {{ optional($value->packaging)->pack_name }} ({{ $value->brand_name }})</option>
                 @endforeach
               </select>
             </div>
@@ -85,13 +88,6 @@
     <div class="col-md-3">
       <div class="block">
         <div class="block-content">
-          <div class="form-group row">
-            <div class="col-md-12 text-center">
-              <button type="submit" class="btn bg-gd-corporate border-0 text-white pl-50 pr-50">
-                Download <i class="fa fa-print ml-10"></i>
-              </button>
-            </div>
-          </div>
           <div class="form-group row">
             <div class="col-md-12 text-center">
               <a href="#" id="btn-filter" class="btn bg-gd-sea border-0 text-white pl-50 pr-50">
@@ -163,7 +159,15 @@
         $('.js-select2').select2();
 
         let datatableUrl = '{{ route('superuser.report.product_high_sell.json') }}';
-        let firstDatatableUrl = datatableUrl + '?start_date=' + start_date + '&end_date=' + end_date;
+        let initialBrand = $('#brand_name').val();
+        let initialKemasan = $('#kemasan').val();
+        let initialProduct = $('#product').val();
+        let initialType = $('input[name="type"]:checked').val();
+        let firstDatatableUrl = datatableUrl + '?start_date=' + start_date + '&end_date=' + end_date +
+          '&brand=' + (initialBrand && initialBrand.length ? initialBrand : 'all') +
+          '&kemasan=' + (initialKemasan && initialKemasan.length ? initialKemasan : 'all') +
+          '&product=' + (initialProduct && initialProduct.length ? initialProduct : 'all') +
+          (initialType ? '&type=' + initialType : '');
 
         var datatable = null;
         var currentMode = 'aggregate'; // aggregate | semester | zona
@@ -342,7 +346,13 @@
           });
         }
 
-        initAggregate(firstDatatableUrl);
+        if (initialType === '1') {
+          initDetail(firstDatatableUrl, 'Semester');
+        } else if (initialType === '2') {
+          initDetail(firstDatatableUrl, 'Zona');
+        } else {
+          initAggregate(firstDatatableUrl);
+        }
 
         $('#grouping-toggle').on('change', function() {
           if (currentMode !== 'aggregate' || !datatable) { return; }

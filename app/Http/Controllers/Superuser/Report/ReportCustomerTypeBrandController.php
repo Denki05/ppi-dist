@@ -7,12 +7,15 @@ use Illuminate\Http\Request;
 use App\Entities\Reports\CustomerTypeBrandReports;
 Use App\Entities\Penjualan\SalesOrder;
 use App\Entities\Setting\UserMenu;
+use App\Exports\Reports\MatrixReportExport;
+use App\Services\Report\MatrixReportBuilder;
 use Illuminate\Support\Facades\Log;
+use Maatwebsite\Excel\Facades\Excel;
 use Carbon\Carbon;
 use Exception;
 use Auth;
-use COM;
 use DB;
+use PDF;
 
 
 class ReportCustomerTypeBrandController extends Controller
@@ -239,66 +242,18 @@ class ReportCustomerTypeBrandController extends Controller
         $validatedData = $request->validate([
             'start' => 'required|date',
             'end' => 'required|date|after_or_equal:start',
-            'type' => 'required|integer|in:1,2',
-            'nominal' => 'required|integer|in:1,2',
+            'type' => 'nullable|integer|in:1,2',
+            'nominal' => 'nullable|integer|in:1,2',
         ]);
 
-        $start = $validatedData['start'];
-        $end = $validatedData['end'];
-        $type = $validatedData['type'];
-        $nominal = $validatedData['nominal'];
-        $new_date_start = date('d-m-Y', strtotime($start));
-        $new_date_end = date('d-m-Y', strtotime($end));
+        $data = $this->buildLocalReportData(
+            $validatedData['start'],
+            $validatedData['end'],
+            (int) ($validatedData['type'] ?? 1),
+            (int) ($validatedData['nominal'] ?? 1)
+        );
 
-        $reportPath = "C:\\xampp\\htdocs\\ppi-dist\\public\\cr\\report\\management\\report_customer_register\\";
-        $exportPath = $reportPath . "export\\";
-        
-        // Select report based on type and nominal
-        if ($type == 1) {
-            $reportName = $nominal == 1 ? "customer_type_brand.rpt" : "customer_type_brand_non_nominal.rpt";
-            $pdfName = $nominal == 1 ? "customer-type-brand-" : "customer-type-brand-non-nominal-";
-        } elseif ($type == 2) {
-            $reportName = $nominal == 1 ? "report_zone_customer.rpt" : "report_zone_customer_non_nominal.rpt";
-            $pdfName = $nominal == 1 ? "customer-zone-" : "customer-zone-non-nominal-";
-        }
-
-        $my_report = $reportPath . $reportName;
-        $my_pdf = $exportPath . $pdfName . date("Y-m") . ".pdf";
-
-        try {
-            if (!file_exists($my_report)) {
-                return response()->json(['error' => 'Report file not found'], 404);
-            }
-
-            $crapp = new COM("CrystalDesignRunTime.Application");
-            $creport = $crapp->OpenReport($my_report, 1);
-            $creport->Database->Tables(1)->SetLogOnInfo("LOCAL", "ppi_araya", "root", "");
-
-            $creport->EnableParameterPrompting = false;
-            $creport->ParameterFields(2)->SetCurrentValue($new_date_start);
-            $creport->ParameterFields(3)->SetCurrentValue($new_date_end);
-            $creport->RecordSelectionFormula = "{report_customer_type_brand.invoice_date}>=#$start# AND {report_customer_type_brand.invoice_date}<=#$end#";
-
-            $creport->ExportOptions->DiskFileName = $my_pdf;
-            $creport->ExportOptions->PDFExportAllPages = true;
-            $creport->ExportOptions->DestinationType = 1;
-            $creport->ExportOptions->FormatType = 31;
-            // $creport->ExportOptions->FormatType = 36; // Change to 36 for Excel (97-2003)
-            // $creport->ExportOptions->FormatType = 33; //Excel (data only)
-            $creport->Export(false);
-
-            $creport = null;
-            $crapp = null;
-
-            if (file_exists($my_pdf)) {
-                return response()->download($my_pdf, basename($my_pdf));
-            } else {
-                return response()->json(['error' => 'PDF not generated'], 500);
-            }
-        } catch (\Exception $e) {
-            \Log::error('Report generation failed: ' . $e->getMessage());
-            return response()->json(['error' => 'An error occurred while generating the report'], 500);
-        }
+        return $this->renderLocalPdf($data, $request->boolean('download'));
     }
 
     public function removeDt(Request $request)
@@ -324,132 +279,107 @@ class ReportCustomerTypeBrandController extends Controller
             'action' => 'required|string|in:print,excel',
         ]);
 
-        $start = $validatedData['start'];
-        $end = $validatedData['end'];
-        $type = $validatedData['type'];
-        $nominal = $validatedData['nominal'];
-        $action = $validatedData['action'];
+        $data = $this->buildLocalReportData(
+            $validatedData['start'],
+            $validatedData['end'],
+            (int) $validatedData['type'],
+            (int) $validatedData['nominal']
+        );
 
-        $baseReportPath = public_path('cr/report/management/report_customer_register/');
-        $exportPath = $baseReportPath . "export\\";
-
-        if ($type == 1) {
-            $reportName = $nominal == 1 ? "customer_type_brand.rpt" : "customer_type_brand_non_nominal.rpt";
-            $fileName = $nominal == 1 ? "customer-type-brand-" : "customer-type-brand-non-nominal-";
-        } else {
-            $reportName = $nominal == 1 ? "report_zone_customer.rpt" : "report_zone_customer_non_nominal.rpt";
-            $fileName = $nominal == 1 ? "customer-zone-" : "customer-zone-non-nominal-";
+        if ($validatedData['action'] === 'print') {
+            return $this->renderLocalPdf($data);
         }
 
-        $my_report = $baseReportPath . $reportName;
-        $outputFile = $exportPath . $fileName . date("Y-m-d_H-i-s") . ($action === 'print' ? ".pdf" : ".xls");
+        $fileName = 'register-customer-' . date('Ymd-His') . '.xlsx';
 
-        try {
-            if (!file_exists($my_report)) {
-                return response()->json(['error' => 'Report file not found'], 404);
-            }
+        return Excel::download(
+            new MatrixReportExport(
+                $data['groupedData'],
+                $data['globalTotals'],
+                $data['brands'],
+                $data['groupLabel'],
+                $data['showNominal']
+            ),
+            $fileName
+        );
+    }
 
-            // Create export directory if it doesn't exist
-            if (!file_exists($exportPath)) {
-                mkdir($exportPath, 0777, true);
-            }
+    /**
+     * Data laporan Register Customer langsung dari tabel report, tanpa
+     * Crystal Report. Dipakai untuk PDF dan Excel agar isinya konsisten.
+     */
+    private function buildLocalReportData($start, $end, $type, $nominal)
+    {
+        $rows = CustomerTypeBrandReports::whereBetween('invoice_date', [$start, $end])->get();
 
-            $crapp = new COM("CrystalDesignRunTime.Application");
-            $creport = $crapp->OpenReport($my_report, 1);
+        $groupField = $type === 2 ? 'customer_zone' : 'customer_type';
+        $groupLabel = $type === 2 ? 'Zona' : 'Kategori';
 
-            $creport->Database->Tables(1)->SetLogOnInfo("LOCAL", "ppi_araya", "root", "");
-            $creport->EnableParameterPrompting = false;
-            $creport->ParameterFields(2)->SetCurrentValue(date('d-m-Y', strtotime($start)));
-            $creport->ParameterFields(3)->SetCurrentValue(date('d-m-Y', strtotime($end)));
-            $creport->RecordSelectionFormula = "{report_customer_type_brand.invoice_date}>=#$start# AND {report_customer_type_brand.invoice_date}<=#$end#";
+        $matrix = MatrixReportBuilder::build($rows, $groupField);
 
-            $creport->ExportOptions->DiskFileName = $outputFile;
-            $creport->ExportOptions->PDFExportAllPages = true;
-            $creport->ExportOptions->DestinationType = 1;
-            $creport->ExportOptions->FormatType = $action === 'print' ? 31 : 29; // 31 untuk PDF, 29 untuk Excel
+        $matrix['showNominal'] = $nominal === 1;
+        $matrix['groupLabel'] = $groupLabel;
+        $matrix['reportTitle'] = $type === 2
+            ? 'LAPORAN REGISTER CUSTOMER BY ZONE'
+            : 'LAPORAN REGISTER CUSTOMER TYPE BRAND';
+        $matrix['periodLabel'] = date('d-m-Y', strtotime($start)) . ' s/d ' . date('d-m-Y', strtotime($end));
 
-            $creport->Export(false);
-            $creport = null;
-            $crapp = null;
+        return $matrix;
+    }
 
-            if (file_exists($outputFile)) {
-                Log::info('File generated successfully: ' . $outputFile);
-                if ($action === 'print') {
-                    // Return URL for PDF to be displayed in iframe
-                    $pdfUrl = asset('cr/report/management/report_customer_register/export/' . basename($outputFile));
-                    return response()->json(['success' => true, 'pdf_url' => $pdfUrl]);
-                } else {
-                    // For Excel, still download directly
-                    return response()->download($outputFile, basename($outputFile))->deleteFileAfterSend(true);
-                }
-            } else {
-                Log::error('File not generated: ' . $outputFile);
-                return response()->json(['error' => 'File not generated'], 500);
-            }
-        } catch (\Exception $e) {
-            Log::error('Report generation failed: ' . $e->getMessage());
-            return response()->json(['error' => 'An error occurred while generating the report: ' . $e->getMessage()], 500);
-        }
+    private function renderLocalPdf(array $data, $download = false)
+    {
+        $pdf = PDF::loadView('superuser.report.partials.matrix_pdf', $data)
+            ->setPaper('a3', 'landscape');
+
+        $fileName = 'register-customer-' . date('Ymd-His') . '.pdf';
+
+        return $download ? $pdf->download($fileName) : $pdf->stream($fileName);
     }
 
     public function export_officer(Request $request)
     {
-        try {
-            $request->validate([
-                'start' => 'required|date',
-                'end' => 'required|date',
-                'officer' => 'nullable|string'
-            ]);
+        $validated = $request->validate([
+            'start' => 'required|date',
+            'end' => 'required|date|after_or_equal:start',
+            'officer' => 'nullable|string',
+            'officer_name' => 'nullable|string',
+        ]);
 
-            $start = $request->start . " 00:00:00";
-            $end = $request->end . " 23:59:59";
-            $officerName = $request->officer ?? "All";
-
-            $template = public_path('cr/report/management/report_customer_register/officer_report_nominal_2.rpt');
-
-            if (!file_exists($template)) {
-                return response()->json(['error' => 'Template Crystal Report tidak ditemukan!'], 404);
-            }
-
-            // Crystal Report Runtime
-            $creport = new \COM("CrystalRuntime.Application");
-            $report = $creport->OpenReport($template, 1);
-            $report->EnableLogonPrompt = false;
-
-            // DB Credentials
-            $report->Database->Tables->Item(1)->SetLogOnInfo(
-                env('DB_HOST'),
-                env('DB_DATABASE'),
-                env('DB_USERNAME'),
-                env('DB_PASSWORD')
-            );
-
-            // Selection Formula
-            $selection = "{report_customer_type_brand.invoice_date}>=#{$start}#"
-                . " AND {report_customer_type_brand.invoice_date}<=#{$end}#";
-
-            if ($officerName !== "All") {
-                $selection .= " AND {report_customer_type_brand.officer}='{$officerName}'";
-            }
-
-            $report->RecordSelectionFormula = $selection;
-
-            // Output
-            $fileName = 'officer_report_' . time() . '.pdf';
-            $filePath = public_path("report/{$fileName}");
-
-            $report->ExportOptions->DiskFileName = $filePath;
-            $report->ExportOptions->DestinationType = 1; // To Disk
-            $report->ExportOptions->FormatType = 31; // PDF
-            $report->Export(false);
-
-            return response()->json([
-                'success' => true,
-                'pdf_url' => asset("report/{$fileName}")
-            ]);
-
-        } catch (\Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 500);
+        $start = $validated['start'];
+        $end = $validated['end'];
+        $officerName = $validated['officer_name'] ?? ($validated['officer'] ?? 'All');
+        if ($officerName === null || trim($officerName) === '') {
+            $officerName = 'All';
         }
+
+        $query = CustomerTypeBrandReports::whereBetween('invoice_date', [$start, $end]);
+        if (strtolower($officerName) !== 'all') {
+            $query->where('officer', $officerName);
+        }
+
+        $matrix = MatrixReportBuilder::build($query->get(), 'customer_type');
+        $data = $matrix + [
+            'showNominal' => true,
+            'groupLabel' => 'Kategori',
+            'reportTitle' => 'LAPORAN REGISTER CUSTOMER - OFFICER ' . strtoupper($officerName),
+            'periodLabel' => date('d-m-Y', strtotime($start)) . ' s/d ' . date('d-m-Y', strtotime($end)),
+        ];
+
+        $fileName = 'officer_report_' . time() . '.pdf';
+        $filePath = public_path("report/{$fileName}");
+
+        if (!is_dir(public_path('report'))) {
+            mkdir(public_path('report'), 0775, true);
+        }
+
+        PDF::loadView('superuser.report.partials.matrix_pdf', $data)
+            ->setPaper('a3', 'landscape')
+            ->save($filePath);
+
+        return response()->json([
+            'success' => true,
+            'pdf_url' => asset("report/{$fileName}"),
+        ]);
     }
 }

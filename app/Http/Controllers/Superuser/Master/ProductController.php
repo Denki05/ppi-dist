@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Superuser\Master;
 
 use App\DataTables\Master\ProductTable;
+use App\DataTables\Master\ProductMaterialTable;
 use App\Entities\Master\Product;
 use App\Entities\Master\ProductPack;
 use App\Entities\Master\ProductCategory;
@@ -57,6 +58,11 @@ class ProductController extends Controller
     }
     
     public function json(Request $request, ProductTable $datatable)
+    {
+        return $datatable->build($request);
+    }
+
+    public function json2(Request $request, ProductMaterialTable $datatable)
     {
         return $datatable->build($request);
     }
@@ -1176,5 +1182,41 @@ class ProductController extends Controller
         } catch (\Throwable $e) {
             return redirect()->route('superuser.master.product.index')->with('error', 'Duplikasi IVA gagal: ' . $e->getMessage());
         }
+    }
+
+    public function pageReport()
+    {
+        if (Auth::user()->is_superuser == 0) {
+            if (empty($this->access) || empty($this->access->user) || $this->access->can_read == 0) {
+                return redirect()->route('superuser.index')->with('error', 'Anda tidak punya akses untuk membuka menu terkait');
+            }
+        }
+
+        $data['vendor'] = Vendor::where('type', 2)->get();
+
+        return view('superuser.master.product.report', $data);
+    }
+
+    public function print_product_material(Request $request)
+    {
+        // Dompdf butuh ruang lebih untuk ratusan baris material.
+        @ini_set('memory_limit', '512M');
+
+        if (Auth::user()->is_superuser == 0) {
+            if (empty($this->access) || empty($this->access->user) || $this->access->can_print == 0) {
+                return redirect()->route('superuser.index')->with('error', 'Anda tidak punya akses untuk membuka menu terkait');
+            }
+        }
+
+        $rows = (new ProductMaterialTable())->rows($request);
+
+        return PDF::loadView('superuser.master.product.pdf_material', [
+            'rows' => $rows,
+            'vendorLabel' => $request->filled('vendor') && $request->vendor !== 'all'
+                ? 'Sesuai filter vendor'
+                : 'Semua vendor',
+            'printedAt' => date('d-m-Y H:i'),
+        ])->setPaper('a4', 'landscape')
+            ->stream('produk-material-' . date('Ymd-His') . '.pdf');
     }
 }

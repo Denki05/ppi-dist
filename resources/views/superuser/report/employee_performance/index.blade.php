@@ -52,11 +52,11 @@
             <div class="col-3 col-form-label required"><h5>Type Report :</h5></div>
               <div class="col">
                 <label class="form-check form-check-inline">
-                  <input class="form-check-input" type="radio" name="radios-inline" id="pic_report" value="1">
+                  <input class="form-check-input" type="radio" name="radios-inline" id="pic_report" value="1" {{ (string) request('radios-inline') === '1' ? 'checked' : '' }}>
                   <h6>PIC</h6>
                 </label>
                 <label class="form-check form-check-inline">
-                  <input class="form-check-input" type="radio" name="radios-inline" id="officer_report" value="2">
+                  <input class="form-check-input" type="radio" name="radios-inline" id="officer_report" value="2" {{ (string) request('radios-inline') === '2' ? 'checked' : '' }}>
                   <!-- <span class="form-check-label">Customer by Zone (transaksi)</span> -->
                   <h6>Officer</h6>
                 </label>
@@ -66,11 +66,11 @@
             <div class="col-3 col-form-label required"><h5>Tampilkan Nominal :</h5></div>
               <div class="col">
                 <label class="form-check form-check-inline">
-                  <input class="form-check-input" type="radio" name="radios-inline-nominal" id="nominal_yes" value="1">
+                  <input class="form-check-input" type="radio" name="radios-inline-nominal" id="nominal_yes" value="1" {{ (string) request('radios-inline-nominal') === '1' ? 'checked' : '' }}>
                   <h6>Yes</h6>
                 </label>
                 <label class="form-check form-check-inline">
-                  <input class="form-check-input" type="radio" name="radios-inline-nominal" id="nominal_no" value="2">
+                  <input class="form-check-input" type="radio" name="radios-inline-nominal" id="nominal_no" value="2" {{ (string) request('radios-inline-nominal') === '2' ? 'checked' : '' }}>
                   <!-- <span class="form-check-label">Customer by Zone (transaksi)</span> -->
                   <h6>No</h6>
                 </label>
@@ -80,13 +80,13 @@
           <div class="col-lg-3">
             <div class="form-group">
               <label>Set Period From</label>
-              <input type="date" name="period_from" id="period_from" class="form-control">
+              <input type="date" name="period_from" id="period_from" class="form-control" value="{{ request('periode_from', request('period_from', date('Y-m-01'))) }}">
             </div>   
           </div>
           <div class="col-lg-3">
             <div class="form-group">
               <label>Set Period To</label>
-              <input type="date" name="period_to" id="period_to" class="form-control">
+              <input type="date" name="period_to" id="period_to" class="form-control" value="{{ request('periode_to', request('period_to', date('Y-m-d'))) }}">
             </div>   
           </div>
           <div class="col-lg-3">
@@ -113,43 +113,25 @@
       $('.js-select2').select2();
 
       $('#printReport').on('click', function(e) {
-        e.preventDefault(); // prevent the form submit
+        e.preventDefault();
         let start = $('#period_from').val();
         let end = $('#period_to').val();
-        let typeReport = $("input:radio[name=radios-inline]:checked").val();
-        let showNominal = $("input:radio[name=radios-inline-nominal]:checked").val();
+        let typeReport = $("input:radio[name=radios-inline]:checked").val() || '1';
+        let showNominal = $("input:radio[name=radios-inline-nominal]:checked").val() || '1';
 
-        if(typeReport == 1) {
-            $.ajax({
-                type: 'POST',
-                url:"{{ route('superuser.report.employee_performance.print_pic') }}",
-                data: {
-                    "_token": "{{ csrf_token() }}", 
-                    "start": start, 
-                    "end": end,
-                    "nominal": showNominal
-                },
-                success: function(response){
-                    // Handle the response if needed
-                    // console.log(response);
-                }
-            });
-        } else if(typeReport == 2) {
-          $.ajax({
-              type: 'POST',
-              url: "{{ route('superuser.report.employee_performance.print_officer') }}", // Change the route accordingly
-              data: {
-                  "_token": "{{ csrf_token() }}", 
-                  "start": start, 
-                  "end": end,
-                  "nominal": showNominal
-              },
-              success: function(response){
-                  // Handle the response for typeReport == 2 if needed
-                  // console.log(response);
-              }
-          });
-        }
+        let url = typeReport == '2'
+          ? "{{ route('superuser.report.employee_performance.print_officer') }}"
+          : "{{ route('superuser.report.employee_performance.print_pic') }}";
+
+        // PDF dibuat server; submit form biasa agar langsung terbuka/terunduh.
+        let $form = $('<form>', { method: 'POST', action: url, target: '_blank' });
+        $form.append($('<input>', { type: 'hidden', name: '_token', value: "{{ csrf_token() }}" }));
+        $form.append($('<input>', { type: 'hidden', name: 'start', value: start }));
+        $form.append($('<input>', { type: 'hidden', name: 'end', value: end }));
+        $form.append($('<input>', { type: 'hidden', name: 'nominal', value: showNominal }));
+        $('body').append($form);
+        $form.trigger('submit');
+        $form.remove();
       })
     });
   </script>

@@ -17,8 +17,17 @@
     @stack('plugin-styles')
     @include('superuser.asset.css')
     @stack('styles')
+    <style>
+      /* Mode embed (popup ReportHub): sembunyikan kerangka halaman dan filter
+         duplikat agar isi laporan tampil penuh. */
+      body.rpt-embed .breadcrumb,
+      body.rpt-embed .pf-filter,
+      body.rpt-embed .lgps-filters,
+      body.rpt-embed .rpt-filter-panel { display: none !important; }
+      body.rpt-embed .content { padding: 8px 12px !important; }
+    </style>
   </head>
-  <body>
+  <body class="{{ request()->boolean('embed') ? 'rpt-embed' : '' }}">
     <div class="container-scroller">
       <div class="horizontal-menu">
         @if(!request()->boolean('embed'))

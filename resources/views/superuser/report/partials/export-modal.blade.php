@@ -1,6 +1,18 @@
 @push('styles')
 <style>
   .rpt-modal .modal-dialog { max-width: 460px; }
+  .rpt-modal .modal-dialog::before { display: none !important; content: none !important; height: 0 !important; }
+  body:not(.rpt-embed) .rpt-modal .modal-dialog {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-height: calc(100vh - 2rem) !important;
+    height: auto !important;
+    margin: 1rem auto !important;
+    overflow: visible !important;
+  }
+  body:not(.rpt-embed) .rpt-modal .modal-content { width: 100%; max-height: calc(100vh - 2rem); overflow-y: auto; }
   .rpt-modal .modal-content { border: 0; border-radius: 16px; box-shadow: 0 24px 60px -24px rgba(15, 23, 42, .45); }
   .rpt-modal .modal-header { border: 0; padding: 20px 22px 4px; }
   .rpt-modal .modal-title { font-size: 16px; font-weight: 700; color: #1e293b; }

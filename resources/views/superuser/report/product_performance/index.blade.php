@@ -19,39 +19,41 @@
 </div>
 @endif
 
-<form action="{{ route('superuser.report.product_performance.print_report') }}" method="POST">
+<form action="{{ route('superuser.report.product_performance.print_report') }}" method="POST" onsubmit="return false;">
   @csrf
-  <div class="form-group row">
+  <div class="rpt-filter-panel form-group row">
     <div class="col-md-9">
       <div class="block">
         <div class="block-content">
           <div class="form-group row">
             <label class="col-md-2 col-form-label text-left" for="periode_from">Period From :</label>
             <div class="col-md-4">
-              <input type="date" class="form-control" name="periode_from" id="periode_from" required>
+              <input type="date" class="form-control" name="periode_from" id="periode_from" required value="{{ request('periode_from', request('start_date', date('Y-m-01'))) }}">
             </div>
             <label class="col-md-2 col-form-label text-left" for="periode_to">Period To :</label>
             <div class="col-md-4">
-              <input type="date" class="form-control" name="periode_to" id="periode_to" required>
+              <input type="date" class="form-control" name="periode_to" id="periode_to" required value="{{ request('periode_to', request('end_date', date('Y-m-d'))) }}">
             </div>
           </div>
           <div class="form-group row">
             <label class="col-md-2 col-form-label text-left" for="brand">Brand :</label>
             <div class="col-md-4">
+              @php($selectedBrand = array_filter(explode(',', (string) request('brand', ''))))
               <select class="js-select2 form-control" id="brand" name="brand[]" data-placeholder="Pilih Brand" multiple required>
                 <option value="all">All</option>
                 @foreach ($brand as $value)
-                  <option value="{{ $value->brand_name }}">{{ $value->brand_name }}</option>
+                  <option value="{{ $value->brand_name }}" {{ in_array((string) $value->brand_name, $selectedBrand, true) ? 'selected' : '' }}>{{ $value->brand_name }}</option>
                 @endforeach
               </select>
             </div>
 
             <label class="col-md-2 col-form-label text-left" for="product">Product :</label>
             <div class="col-md-4">
+              @php($selectedProduct = array_filter(explode(',', (string) request('product', ''))))
               <select class="js-select2 form-control" id="product" name="product[]" data-placeholder="Pilih Variant" multiple required>
                 <option value="all">All</option>
                 @foreach ($product as $value)
-                  <option value="{{ $value->id }}">{{ $value->code }} - {{ $value->name }} / {{ $value->packaging->pack_name }}</option>
+                  <option value="{{ $value->id }}" {{ in_array((string) $value->id, $selectedProduct, true) ? 'selected' : '' }}>{{ $value->code }} - {{ $value->name }} / {{ $value->packaging->pack_name }}</option>
                 @endforeach
               </select>
             </div>
@@ -62,14 +64,6 @@
     <div class="col-md-3">
       <div class="block">
         <div class="block-content">
-          <div class="form-group row">
-            <div class="col-md-12 text-center">
-              <button type="submit" class="btn bg-gd-corporate border-0 text-white pl-50 pr-50">
-                Print <i class="fa fa-print ml-10"></i>
-              </button>
-            </div>
-          </div>
-
           <div class="form-group row">
             <div class="col-md-12 text-center">
                 <button type="button" id="btn-filter" class="btn bg-gd-sea border-0 text-white pl-50 pr-50">
@@ -118,8 +112,11 @@
     $('.js-select2').select2()
 
     let datatableUrl = '{{ route('superuser.report.product_performance.json') }}';
+    let initialBrand = $('#brand').val();
+    let initialProduct = $('#product').val();
     let firstDatatableUrl = datatableUrl + '?start_date=' + start_date + '&end_date=' + end_date +
-      '&product=all&brand=all';
+      '&product=' + (initialProduct && initialProduct.length ? initialProduct : 'all') +
+      '&brand=' + (initialBrand && initialBrand.length ? initialBrand : 'all');
 
     var datatable = $('#datatable').DataTable({
       language: {

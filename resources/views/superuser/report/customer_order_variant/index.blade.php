@@ -19,18 +19,19 @@
 </div>
 @endif
 
-<form action="{{ route('superuser.report.customer_order_variant.print_report') }}" method="POST">
+<form action="{{ route('superuser.report.customer_order_variant.print_report') }}" method="POST" onsubmit="return false;">
   @csrf
-  <div class="row">
+  <div class="rpt-filter-panel row">
     <div class="col-10">
       <div class="block">
         <div class="block-content">
           <div class="form-group row">
             <label class="col-md-2 col-form-label text-left" for="customer[]">Customer:</label>
             <div class="col-md-4">
+              @php($selectedCustomer = array_filter(explode(',', (string) request('customer', ''))))
               <select class="js-select2 form-control" id="customer" name="customer[]" data-placeholder="Select Customer" multiple required>
                 @foreach($customer as $row)
-                  <option value="{{ $row->id }}">{{ $row->name }} {{ $row->text_kota }}</option>
+                  <option value="{{ $row->id }}" {{ in_array((string) $row->id, $selectedCustomer, true) ? 'selected' : '' }}>{{ $row->name }} {{ $row->text_kota }}</option>
                 @endforeach
               </select>
             </div>
@@ -48,18 +49,20 @@
           <div class="form-group row">
             <label class="col-md-2 col-form-label text-left" for="brand_name">Brand:</label>
             <div class="col-md-4">
+              @php($selectedBrand = array_filter(explode(',', (string) request('brand_name', ''))))
               <select class="js-select2 form-control js-select2-brand" id="brand_name" name="brand_name[]" data-placeholder="Select Brand/Merek" multiple>
                 @foreach($brand as $row)
-                  <option value="{{ $row->brand_name }}">{{ $row->brand_name }}</option>
+                  <option value="{{ $row->brand_name }}" {{ in_array((string) $row->brand_name, $selectedBrand, true) ? 'selected' : '' }}>{{ $row->brand_name }}</option>
                 @endforeach
               </select>
             </div>
 
             <label class="col-md-2 col-form-label text-left" for="product">Product:</label>
             <div class="col-md-4">
+              @php($selectedProduct = array_filter(explode(',', (string) request('product', ''))))
               <select class="js-select2 form-control" id="product" name="product[]" data-placeholder="Select Product" multiple>
                 @foreach($product as $row)
-                  <option value="{{ $row->id }}">{{ $row->code }} - {{ $row->name }} / {{ $row->packaging->pack_name }}</option>
+                  <option value="{{ $row->id }}" {{ in_array((string) $row->id, $selectedProduct, true) ? 'selected' : '' }}>{{ $row->code }} - {{ $row->name }} / {{ $row->packaging->pack_name }}</option>
                 @endforeach
               </select>
             </div>
@@ -68,12 +71,12 @@
           <div class="form-group row">
             <label class="col-md-2 col-form-label text-left" for="start">Periode From:</label>
             <div class="col-md-4">
-              <input type="date" class="form-control" id="start_date" name="start" required>
+              <input type="date" class="form-control" id="start_date" name="start" required value="{{ request('start', request('periode_from', date('Y-m-01'))) }}">
             </div>
 
             <label class="col-md-2 col-form-label text-left" for="end">Periode To:</label>
             <div class="col-md-4">
-              <input type="date" class="form-control" id="end_date" name="end" required>
+              <input type="date" class="form-control" id="end_date" name="end" required value="{{ request('end', request('periode_to', date('Y-m-d'))) }}">
             </div>
           </div>
         </div>
@@ -83,13 +86,6 @@
     <div class="col-2">
       <div class="block">
         <div class="block-content">
-          <div class="form-group row">
-            <div class="col-md-12 text-center">
-              <button type="submit" class="btn bg-gd-corporate border-0 text-white pl-50 pr-50" aria-label="Print Report" id="submit-btn">
-                Print <i class="fa fa-print ml-10"></i>
-              </button>
-            </div>
-          </div>
           <div class="form-group row">
             <div class="col-md-12 text-center">
               <a href="#" id="btn-filter" class="btn bg-gd-corporate border-0 text-white pl-50 pr-50" aria-label="Preview Report">
@@ -140,8 +136,13 @@
       $('.js-select2').select2();
 
       let datatableUrl = '{{ route('superuser.report.customer_order_variant.json') }}';
+      let initialCustomer = $('#customer').val();
+      let initialBrand = $('#brand_name').val();
+      let initialProduct = $('#product').val();
       let firstDatatableUrl = datatableUrl + '?start_date=' + start_date + '&end_date=' + end_date +
-      '&customer=all&brand=all';
+      '&customer=' + (initialCustomer && initialCustomer.length ? initialCustomer : 'all') +
+      '&brand_name=' + (initialBrand && initialBrand.length ? initialBrand : 'all') +
+      '&product=' + (initialProduct && initialProduct.length ? initialProduct : 'all');
 
       var datatable = $('#datatable').DataTable({
         language: {
@@ -199,11 +200,14 @@
         e.preventDefault();
         var customer = $('#customer').val();
         var brand = $('#brand_name').val();
+        var product = $('#product').val();
         var start_date = $('#start_date').val();
         var end_date = $('#end_date').val();
         
         let newDatatableUrl = datatableUrl + '?start_date=' + start_date + '&end_date=' + end_date +
-          '&customer=' + customer + '&brand_name=' + brand;
+          '&customer=' + (customer && customer.length ? customer : 'all') +
+          '&brand_name=' + (brand && brand.length ? brand : 'all') +
+          '&product=' + (product && product.length ? product : 'all');
         datatable.ajax.url(newDatatableUrl).load();
       });
 

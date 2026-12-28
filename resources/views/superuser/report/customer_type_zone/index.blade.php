@@ -63,13 +63,13 @@
           <div class="col-lg-3">
             <div class="form-group">
               <label>Set Period From</label>
-              <input type="date" name="period_from" id="period_from" class="form-control">
+              <input type="date" name="period_from" id="period_from" class="form-control" value="{{ request('periode_from', request('period_from', date('Y-m-01'))) }}">
             </div>   
           </div>
           <div class="col-lg-3">
             <div class="form-group">
               <label>Set Period To</label>
-              <input type="date" name="period_to" id="period_to" class="form-control">
+              <input type="date" name="period_to" id="period_to" class="form-control" value="{{ request('periode_to', request('period_to', date('Y-m-d'))) }}">
             </div>   
           </div>
           <div class="col-lg-3">
@@ -99,18 +99,23 @@
       $('.js-select2').select2();
 
       $('#printReport').on('click', function(e) {
-        e.preventDefault(); // prevent the form submit
+        e.preventDefault();
         let start = $('#period_from').val();
         let end = $('#period_to').val();
-        
-        $.ajax({
-           type:'POST',
-           url:"{{ route('superuser.report.customer_type_zone.print_report') }}",
-           data:{"_token": "{{ csrf_token() }}", "start":start, "end":end},
-           success:function(response){
-            // console.log(response);
-           }
+
+        // PDF dihasilkan server; kirim sebagai submit form biasa agar
+        // browser langsung membuka/mengunduh hasilnya (bukan AJAX).
+        let $form = $('<form>', {
+          method: 'POST',
+          action: "{{ route('superuser.report.customer_type_zone.print_report') }}",
+          target: '_blank'
         });
+        $form.append($('<input>', { type: 'hidden', name: '_token', value: "{{ csrf_token() }}" }));
+        $form.append($('<input>', { type: 'hidden', name: 'start', value: start }));
+        $form.append($('<input>', { type: 'hidden', name: 'end', value: end }));
+        $('body').append($form);
+        $form.trigger('submit');
+        $form.remove();
       })
     });
   </script>

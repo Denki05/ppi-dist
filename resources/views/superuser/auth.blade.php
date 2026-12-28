@@ -11,8 +11,8 @@
     @stack('plugin-styles')
     <style>
       /* ===== Modern login (scoped: mlogin-) ===== */
-      body.mlogin{min-height:100vh;margin:0;font-family:Muli,-apple-system,system-ui,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:linear-gradient(135deg,#0f2027 0%,#203a43 45%,#2c5364 100%);display:flex;align-items:center;justify-content:center;padding:32px 16px;position:relative;overflow-x:hidden}
-      .mlogin-bg{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+      body.mlogin{min-height:100vh;min-height:100dvh;margin:0;font-family:Muli,-apple-system,system-ui,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:linear-gradient(135deg,#0f2027 0%,#203a43 45%,#2c5364 100%);display:flex;align-items:center;justify-content:center;padding:32px 16px;position:relative;overflow-x:hidden}
+      .mlogin-bg{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
       .mlogin-bg::before,.mlogin-bg::after{content:"";position:absolute;border-radius:50%;filter:blur(90px);opacity:.45}
       .mlogin-bg::before{width:480px;height:480px;left:-140px;top:-140px;background:#3b82f6}
       .mlogin-bg::after{width:520px;height:520px;right:-160px;bottom:-160px;background:#06b6d4}
@@ -20,7 +20,7 @@
       .mlogin-orb.o1{width:220px;height:220px;left:8%;bottom:12%}
       .mlogin-orb.o2{width:140px;height:140px;right:10%;top:14%}
       .mlogin-orb.o3{width:80px;height:80px;right:22%;bottom:20%}
-      .mlogin-wrap{position:relative;width:100%;max-width:460px;animation:mlogin-up .5s ease both}
+      .mlogin-wrap{position:relative;z-index:2;width:100%;max-width:460px;animation:mlogin-up .5s ease both}
       @keyframes mlogin-up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
       .mlogin-card{display:grid;grid-template-columns:1fr;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45)}
       /* Brand panel */
@@ -53,7 +53,7 @@
       .mlogin-control.has-eye input.form-control{padding-right:48px}
       .mlogin-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:none;border-radius:10px;background:transparent;color:#94a3b8;cursor:pointer;font-size:15px}
       .mlogin-eye:hover{background:#eef2ff;color:#2563eb}
-      .mlogin-row{display:flex;align-items:center;justify-content:space-between;margin:4px 0 20px;font-size:13px;color:#64748b}
+      .mlogin-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:4px 0 20px;font-size:13px;color:#64748b}
       .mlogin-check{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
       .mlogin-check input{width:17px;height:17px;accent-color:#2563eb;cursor:pointer;margin:0}
       .mlogin-secure{display:inline-flex;align-items:center;gap:6px;color:#94a3b8;font-size:12.5px}
@@ -80,6 +80,13 @@
         .mlogin-feats,.mlogin-brandfoot{display:none}
         .mlogin-form{padding:28px 22px}
       }
+      @media (max-width:480px){
+        body.mlogin{padding:18px 12px}
+        .mlogin-card{border-radius:18px}
+        .mlogin-form{padding:24px 18px}
+        .mlogin-form h1{font-size:20px}
+        .mlogin-form .mlogin-sub{font-size:13px;margin:6px 0 18px}
+      }
     </style>
   </head>
   <body class="mlogin">
@@ -88,6 +95,7 @@
       <span class="mlogin-orb o2"></span>
       <span class="mlogin-orb o3"></span>
     </div>
+    @include('superuser.component.seasonal-effect')
 
     {{-- Loader Codebase (dipakai form.js saat submit) --}}
     <div id="page-container" style="display:none">

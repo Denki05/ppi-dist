@@ -21,7 +21,7 @@
     enctype="multipart/form-data" method="POST">
     @csrf
     <input type="hidden" name="download_type" id="download_type" value="">
-    <div class="form-group row">
+    <div class="rpt-filter-panel form-group row">
       <div class="col-md-9">
         <div class="block">
           <div class="block-content">
@@ -29,13 +29,13 @@
               <label class="col-md-2 col-form-label text-left" for="period">Period From :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="start_date" id="periode_from" value="{{ date('Y-m-01') }}">
+                  <input type="date" class="form-control form-control" name="start_date" id="periode_from" value="{{ request('periode_from', request('start_date', date('Y-m-01'))) }}">
                 </div>
               </div>
               <label class="col-md-2 col-form-label text-left" for="product">Period To :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="end_date" id="periode_to" value="{{ date('Y-m-d') }}">
+                  <input type="date" class="form-control form-control" name="end_date" id="periode_to" value="{{ request('periode_to', request('end_date', date('Y-m-d'))) }}">
                 </div>
               </div>
             </div>
@@ -43,9 +43,10 @@
               <label class="col-md-2 col-form-label text-left" for="customer">Customer :</label>
               <div class="col-md-4">
                 <select class="js-select2 form-control" id="customer" name="customer[]" data-placeholder="Select Customer" multiple="multiple">
+                  @php($selectedCustomer = array_filter(explode(',', (string) request('customer', ''))))
                   <option value="all">All</option>
                   @foreach ($customer as $value)
-                    <option value="{{ $value->id }}">{{ $value->name }} {{ $value->text_kota }}</option>
+                    <option value="{{ $value->id }}" {{ in_array((string) $value->id, $selectedCustomer, true) ? 'selected' : '' }}>{{ $value->name }} {{ $value->text_kota }}</option>
                   @endforeach
                 </select>
               </div>
@@ -53,9 +54,10 @@
               <label class="col-md-2 col-form-label text-left" for="customer">Brand :</label>
               <div class="col-md-4">
                 <select class="js-select2 form-control" id="brand" name="brand[]" data-placeholder="Select Brand" multiple="multiple">
+                  @php($selectedBrand = array_filter(explode(',', (string) request('brand', ''))))
                   <option value="all">All</option>
                   @foreach ($brand as $value)
-                    <option value="{{ $value->brand_name }}">{{ $value->brand_name }}</option>
+                    <option value="{{ $value->brand_name }}" {{ in_array((string) $value->brand_name, $selectedBrand, true) ? 'selected' : '' }}>{{ $value->brand_name }}</option>
                   @endforeach
                 </select>
               </div>
@@ -144,7 +146,11 @@
     $('.js-select2').select2()
 
     let datatableUrl = '{{ route('superuser.report.sales.json') }}';
-    let firstDatatableUrl = datatableUrl + '?start_date=' + start_date + '&end_date=' + end_date ;
+    let initialCustomer = $('#customer').val();
+    let initialBrand = $('#brand').val();
+    let firstDatatableUrl = datatableUrl + '?start_date=' + start_date + '&end_date=' + end_date +
+      '&customer=' + (initialCustomer && initialCustomer.length ? initialCustomer : 'all') +
+      '&brand=' + (initialBrand && initialBrand.length ? initialBrand : 'all');
 
       var datatable = $('.datatable').DataTable({
         language: {
@@ -265,11 +271,12 @@
               doc.content[1].table.body.push(
                 [
                   { text: 'Total Cash', alignment: 'right', colSpan: 5, bold: true }, {}, {}, {}, {},
+                  { text: '', alignment: 'center' },
                   { text: totalCash, alignment: 'center', bold: true },
                   { text: totalTempo, alignment: 'center', bold: true }
                 ],
                 [
-                  { text: 'Subtotal', alignment: 'right', colSpan: 6, bold: true }, {}, {}, {}, {}, {},
+                  { text: 'Subtotal', alignment: 'right', colSpan: 7, bold: true }, {}, {}, {}, {}, {}, {},
                   { text: subTotal, alignment: 'center', bold: true }
                 ]
               );

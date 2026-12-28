@@ -21,7 +21,7 @@
     enctype="multipart/form-data" method="POST">
     @csrf
     <input type="hidden" name="download_type" id="download_type" value="">
-    <div class="form-group row">
+    <div class="form-group row rpt-filter-panel">
       <div class="col-md-9">
         <div class="block">
           <div class="block-content">
@@ -29,13 +29,13 @@
               <label class="col-md-2 col-form-label text-left" for="period">Period From :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="start_date" id="periode_from">
+                  <input type="date" class="form-control form-control" name="start_date" id="periode_from" value="{{ request('periode_from', request('start_date', date('Y-m-01'))) }}">
                 </div>
               </div>
               <label class="col-md-2 col-form-label text-left" for="product">Period To :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="end_date" id="periode_to">
+                  <input type="date" class="form-control form-control" name="end_date" id="periode_to" value="{{ request('periode_to', request('end_date', date('Y-m-d'))) }}">
                 </div>
               </div>
             </div>
@@ -43,9 +43,10 @@
               <label class="col-md-2 col-form-label text-left" for="customer">Customer :</label>
               <div class="col-md-4">
                 <select class="js-select2 form-control" id="customer" name="customer[]" data-placeholder="Select Customer" multiple="multiple">
+                  @php($selectedCustomer = array_filter(explode(',', (string) request('customer', ''))))
                   <option value="all">All</option>
                   @foreach ($customer as $value)
-                    <option value="{{ $value->id }}">{{ $value->name }} {{ $value->text_kota }}</option>
+                    <option value="{{ $value->id }}" {{ in_array((string) $value->id, $selectedCustomer, true) ? 'selected' : '' }}>{{ $value->name }} {{ $value->text_kota }}</option>
                   @endforeach
                 </select>
               </div>
@@ -116,7 +117,9 @@
     $('.js-select2').select2()
 
     let datatableUrl = '{{ route('superuser.report.revenue.json') }}';
+    let initialCustomer = $('#customer').val();
     let firstDatatableUrl = datatableUrl + '?start_date=' + start_date + '&end_date=' + end_date +
+      '&customer=' + (initialCustomer && initialCustomer.length ? initialCustomer : 'all') +
       '&marketplace=all';
 
       var datatable = $('.datatable').DataTable({

@@ -13,6 +13,7 @@ use App\Entities\Master\BrandLokal;
 use App\Entities\Master\ProductPack;
 use App\Entities\Master\Packaging;
 use App\Entities\Setting\UserMenu;
+use App\Services\MenuAccessService;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 use \Carbon\Carbon;
@@ -62,6 +63,11 @@ class ReportCustmerOrderVariantController extends Controller
     public function getProductsByBrand(Request $request)
     {
         if ($request->ajax()) {
+            if (!MenuAccessService::canSeeRoute(Auth::user(), $this->route . '.index')
+                && !MenuAccessService::canSeeRoute(Auth::user(), 'superuser.report.product_high_sell.index')) {
+                return response()->json(['message' => 'Forbidden'], 403);
+            }
+
             $brand_name = $request->brand_name;
             $packaging  = $request->packaging;
 
@@ -91,6 +97,11 @@ class ReportCustmerOrderVariantController extends Controller
     public function getPackaging(Request $request)
     {
         if ($request->ajax()) {
+            if (!MenuAccessService::canSeeRoute(Auth::user(), $this->route . '.index')
+                && !MenuAccessService::canSeeRoute(Auth::user(), 'superuser.report.product_high_sell.index')) {
+                return response()->json(['message' => 'Forbidden'], 403);
+            }
+
             $packaging = Packaging::where('status', Packaging::STATUS['ACTIVE'])
                 ->select('id', 'pack_name')
                 ->get();

@@ -53,8 +53,9 @@
               <div class="col">
                 <select class="js-select2 form-control" id="sales" name="sales[]" style="width: 50%;" data-placeholder="Select Sales" multiple required>
                   <option value="">Pilih Sales</option>
+                  @php($selectedSales = array_filter(explode(',', (string) request('sales', ''))))
                   @foreach($sales as $sale)
-                    <option value="{{ $sale->officer }}">{{ $sale->officer }}</option>
+                    <option value="{{ $sale->officer }}" {{ in_array((string) $sale->officer, $selectedSales, true) ? 'selected' : '' }}>{{ $sale->officer }}</option>
                   @endforeach
                 </select>
               </div>
@@ -63,13 +64,13 @@
           <div class="col-lg-3">
             <div class="form-group">
               <label>Set Period From</label>
-              <input type="date" name="period_from" id="period_from" class="form-control" value="{{ date('Y-m-01') }}">
+              <input type="date" name="period_from" id="period_from" class="form-control" value="{{ request('periode_from', request('period_from', date('Y-m-01'))) }}">
             </div>   
           </div>
           <div class="col-lg-3">
             <div class="form-group">
               <label>Set Period To</label>
-              <input type="date" name="period_to" id="period_to" class="form-control" value="{{ date('Y-m-d') }}">
+              <input type="date" name="period_to" id="period_to" class="form-control" value="{{ request('periode_to', request('period_to', date('Y-m-d'))) }}">
             </div>   
           </div>
           <div class="col-lg-3">
@@ -96,43 +97,25 @@
       $('.js-select2').select2();
 
       $('#printReport').on('click', function(e) {
-        e.preventDefault(); // prevent the form submit
+        e.preventDefault();
         let start = $('#period_from').val();
         let end = $('#period_to').val();
-        let typeReport = $("input:radio[name=radios-inline]:checked").val();
-        let showNominal = $("input:radio[name=radios-inline-nominal]:checked").val();
+        let sales = $('#sales').val() || [];
 
-        if(typeReport == 1) {
-            $.ajax({
-                type: 'POST',
-                url:"{{ route('superuser.report.employee_performance.print_pic') }}",
-                data: {
-                    "_token": "{{ csrf_token() }}", 
-                    "start": start, 
-                    "end": end,
-                    "nominal": showNominal
-                },
-                success: function(response){
-                    // Handle the response if needed
-                    // console.log(response);
-                }
-            });
-        } else if(typeReport == 2) {
-          $.ajax({
-              type: 'POST',
-              url: "{{ route('superuser.report.employee_performance.print_officer') }}", // Change the route accordingly
-              data: {
-                  "_token": "{{ csrf_token() }}", 
-                  "start": start, 
-                  "end": end,
-                  "nominal": showNominal
-              },
-              success: function(response){
-                  // Handle the response for typeReport == 2 if needed
-                  // console.log(response);
-              }
-          });
-        }
+        let $form = $('<form>', {
+          method: 'POST',
+          action: "{{ route('superuser.report.employee_performance_product.print_report') }}",
+          target: '_blank'
+        });
+        $form.append($('<input>', { type: 'hidden', name: '_token', value: "{{ csrf_token() }}" }));
+        $form.append($('<input>', { type: 'hidden', name: 'start', value: start }));
+        $form.append($('<input>', { type: 'hidden', name: 'end', value: end }));
+        sales.forEach(function (value) {
+          $form.append($('<input>', { type: 'hidden', name: 'sales[]', value: value }));
+        });
+        $('body').append($form);
+        $form.trigger('submit');
+        $form.remove();
       })
     });
   </script>

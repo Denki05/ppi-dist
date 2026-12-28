@@ -21,6 +21,7 @@ use App\Services\SalesOrder\SalesOrderClosingService;
 use setasign\Fpdi\Fpdi;
 use iio\libmergepdf\Merger;
 use App\Entities\Setting\UserMenu;
+use App\Services\MenuAccessService;
 use App\Repositories\CodeRepo;
 use Carbon\Carbon;
 use DB;
@@ -65,6 +66,15 @@ class InvoicingController extends Controller
 
     public function filterOptions(Request $request, PiutangFakturTable $datatable)
     {
+        if (!MenuAccessService::canSeeRoute(Auth::user(), $this->route . '.pageReport')) {
+            return response()->json(['message' => 'Forbidden'], 403);
+        }
+
+        $request->validate([
+            'startDate' => 'nullable|date_format:Y-m-d',
+            'endDate' => 'nullable|date_format:Y-m-d',
+        ]);
+
         return response()->json($datatable->filterOptions($request));
     }
 
@@ -1104,10 +1114,11 @@ class InvoicingController extends Controller
 
         // $currentDate = Carbon::now();
         $customer = CustomerOtherAddress::get();
+        // Periode mengikuti pilihan di ReportHub (query string) bila ada.
         $data = [
             'customer' => $customer,
-            'periode_from' => Carbon::now()->startOfMonth()->toDateString(),
-            'periode_to' => Carbon::now()->toDateString(),
+            'periode_from' => $request->input('periode_from', Carbon::now()->startOfMonth()->toDateString()),
+            'periode_to' => $request->input('periode_to', Carbon::now()->toDateString()),
         ];
         // return view('superuser.finance.invoicing.index' ,$data);
         return view($this->view."report",$data);

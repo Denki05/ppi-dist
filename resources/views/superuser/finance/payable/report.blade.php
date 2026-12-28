@@ -17,7 +17,7 @@
     </button>
 </div>
 @endif
-    <div class="form-group row">
+    <div class="form-group row rpt-filter-panel">
       <div class="col-md-9">
         <div class="block">
           <div class="block-content">
@@ -25,13 +25,13 @@
               <label class="col-md-2 col-form-label text-left" for="period">Period From :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="periode_from" id="periode_from" >
+                  <input type="date" class="form-control form-control" name="periode_from" id="periode_from" value="{{ request('periode_from', date('Y-m-01')) }}">
                 </div>
               </div>
               <label class="col-md-2 col-form-label text-left" for="product">Period To :</label>
               <div class="col-md-4">
                 <div class="input-group">
-                  <input type="date" class="form-control form-control" name="periode_to" id="periode_to" >
+                  <input type="date" class="form-control form-control" name="periode_to" id="periode_to" value="{{ request('periode_to', date('Y-m-d')) }}">
                 </div>
               </div>
             </div>
@@ -52,7 +52,10 @@
           </div>
         </div>
       </div>
+    </div>
 
+    <div class="row">
+      <div class="col-12">
       <div class="block">
         <div class="block-content block-content-full">
             <div class="row mb-30">
@@ -75,6 +78,7 @@
               </div>
             </div>
         </div>
+      </div>
       </div>
     </div>
 @endsection

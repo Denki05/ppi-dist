@@ -116,21 +116,53 @@ class ReportSalesController extends Controller
             ->rowsStyle($rows_style)->download($filename);
     }
 
+    private function pdf(Request $request)
+    {
+        $datatable = new SalesReportTable();
+        $rows = $datatable->query($request);
+
+        $data = [
+            'reportTitle' => 'Laporan Omset Penjualan',
+            'periodLabel' => Carbon::parse($request->start_date)->format('d/m/Y') . ' - ' . Carbon::parse($request->end_date)->format('d/m/Y'),
+            'rows' => $rows,
+            'totalCash' => $rows->sum('invoice_cash'),
+            'totalTempo' => $rows->sum('invoice_tempo'),
+        ];
+
+        $filename = 'SR-' . Carbon::parse($request->start_date)->format('dmy') . '-' . Carbon::parse($request->end_date)->format('dmy') . '.pdf';
+
+        return PDF::loadView('superuser.report.sales.pdf', $data)
+            ->setPaper('a4', 'landscape')
+            ->download($filename);
+    }
+
     public function export(Request $request)
     {
         $validator = Validator::make($request->all(), [
-            'customer' => 'required',
-            'datesearch' => 'required',
-            'download_type' => 'required',
+            'download_type' => 'required|in:excel,pdf',
         ]);
 
         if ($validator->fails()) {
             abort(404);
         }
 
-        $split = explode('-', str_replace(' ', '', $request->datesearch));
-        $from_date = Carbon::createFromFormat('d/m/Y', $split[0])->format('Y-m-d');
-        $to_date = Carbon::createFromFormat('d/m/Y', $split[1])->format('Y-m-d');
+        if ($request->filled('datesearch')) {
+            $split = explode('-', str_replace(' ', '', $request->datesearch));
+            $from_date = Carbon::createFromFormat('d/m/Y', $split[0])->format('Y-m-d');
+            $to_date = Carbon::createFromFormat('d/m/Y', $split[1])->format('Y-m-d');
+        } else {
+            $dateValidator = Validator::make($request->all(), [
+                'start_date' => 'required|date',
+                'end_date' => 'required|date',
+            ]);
+
+            if ($dateValidator->fails()) {
+                abort(404);
+            }
+
+            $from_date = Carbon::parse($request->start_date)->format('Y-m-d');
+            $to_date = Carbon::parse($request->end_date)->format('Y-m-d');
+        }
 
         // ADD request date to use in datatable query
         $request->request->add(['start_date' => $from_date, 'end_date' => $to_date]);
@@ -138,9 +170,7 @@ class ReportSalesController extends Controller
             return $this->excel($request);
         }
 
-        if ($request->download_type == 'pdf') {
-            return $this->pdf($request);
-        }
+        return $this->pdf($request);
     }
 
     public function print_report(Request $request)

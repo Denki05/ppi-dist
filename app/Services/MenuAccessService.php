@@ -412,6 +412,8 @@ class MenuAccessService
 
     public static function flush($userId = null)
     {
+        self::$menuKeys = null;
+
         if ($userId === null) {
             self::$permissionCache = [];
             return;
