@@ -707,8 +707,34 @@ class PayableController extends Controller
             }
         }
 
-        $payable = Payable::findOrFail($id);
+        $payable = Payable::with(['customer', 'payable_detail.invoice.do.so'])->findOrFail($id);
+
+        // Simpan ringkasan SEBELUM data dihapus. Payable & detail di-hard-delete,
+        // jadi tanpa ini tidak ada jejak sama sekali saat nota kembali muncul di
+        // Laporan Piutang (piutang menghitung ulang SUM(finance_payable_detail)).
         $payable_code = $payable->code;
+        $payable_total = (float) $payable->total;
+        $payable_status = $payable->status();
+        $customer_label = $payable->customer
+            ? trim($payable->customer->name . ' ' . $payable->customer->text_kota)
+            : '-';
+
+        $invoice_rows = [];
+        foreach ($payable->payable_detail as $detail) {
+            $invoice = $detail->invoice;
+            if (!$invoice) {
+                continue;
+            }
+
+            $salesOrder = $invoice->do ? $invoice->do->so : null;
+
+            $invoice_rows[] = [
+                'code' => $invoice->code,
+                'total' => (float) $detail->total,
+                'so_id' => $salesOrder->id ?? null,
+                'payment_status' => $salesOrder ? (int) $salesOrder->payment_status : null,
+            ];
+        }
 
         DB::beginTransaction();
 
@@ -733,7 +759,29 @@ class PayableController extends Controller
             if ($payable->delete()) {
                 DB::commit();
 
-                LogActivity::addToLog('Hard-delete Payable: ' . $payable_code);
+                // Log ringkasan penghapusan (pola sama dengan "Payable SETTLE").
+                LogActivity::addToLog(\Illuminate\Support\Str::limit(
+                    'Payable HAPUS: ' . $payable_code
+                    . ' | ' . $customer_label
+                    . ' | Rp ' . number_format($payable_total, 0, ',', '.')
+                    . ' | Status ' . $payable_status,
+                    180
+                ));
+
+                // Log per nota: nominal yang dihapus + status SO sebelum dihapus,
+                // supaya selisih "sudah bayar tapi masih piutang" bisa ditelusuri.
+                foreach ($invoice_rows as $row) {
+                    LogActivity::addToLog(\Illuminate\Support\Str::limit(
+                        'Payable HAPUS detail: ' . $payable_code
+                        . ' | Invoice ' . $row['code']
+                        . ' | Rp ' . number_format($row['total'], 0, ',', '.')
+                        . ' | SO ' . ($row['so_id'] ?? '-')
+                        . ' | payment_status ' . ($row['payment_status'] === null ? '-' : $row['payment_status']),
+                        180
+                    ));
+                }
+
+                Log::info('Payable hard-deleted: ' . $payable_code . ' by user ' . $this->currentUserId());
 
                 return redirect()->route('superuser.finance.payable.index')->with('success', 'Data berhasil dihapus permanen.');
             }
@@ -741,6 +789,12 @@ class PayableController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
             Log::error("Failed to hard-delete payable: " . $e->getMessage());
+
+            LogActivity::addToLog(\Illuminate\Support\Str::limit(
+                'Payable HAPUS GAGAL: ' . $payable_code
+                . ' | ' . $e->getMessage(),
+                180
+            ));
 
             return redirect()->back()->with('error', 'Gagal menghapus data. Silakan coba lagi.');
         }
