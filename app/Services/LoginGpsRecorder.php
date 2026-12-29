@@ -28,6 +28,10 @@ class LoginGpsRecorder
 
     public function record(Superuser $user, Request $request, string $method, array $location = null)
     {
+        if (method_exists($user, 'isExecutive') && $user->isExecutive()) {
+            return;
+        }
+
         $loginAt = now('UTC');
         $location = $location ?: $this->locationData($request);
         $timezone = $location['timezone'];
@@ -54,6 +58,15 @@ class LoginGpsRecorder
     {
         $timezone = $this->timezoneName($deviceTimezone);
         $localDate = now($timezone)->toDateString();
+
+        if (method_exists($user, 'isExecutive') && $user->isExecutive()) {
+            return [
+                'needs_capture' => false,
+                'timezone' => $timezone,
+                'local_date' => $localDate,
+            ];
+        }
+
         $alreadyAccessed = $this->hasAccessForDate($user, $localDate, $timezone);
 
         return [
@@ -65,6 +78,10 @@ class LoginGpsRecorder
 
     public function recordDailyAccess(Superuser $user, Request $request)
     {
+        if (method_exists($user, 'isExecutive') && $user->isExecutive()) {
+            return false;
+        }
+
         $location = $this->locationData($request);
         $loginAt = now('UTC');
         $localDate = $loginAt->copy()->setTimezone($location['timezone'])->toDateString();

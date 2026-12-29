@@ -124,6 +124,9 @@
           @if(!empty($result->google_id))
             <span class="acc-pill acc-pill-ok"><i class="fa fa-google"></i> Google</span>
           @endif
+          @if(method_exists($result, 'isExecutive') && $result->isExecutive())
+            <span class="acc-pill acc-pill-warn"><i class="fa fa-star"></i> Eksekutif: {{ $result->executiveRoleLabel() }}</span>
+          @endif
         </div>
       </div>
     </div>
@@ -245,6 +248,16 @@
               </select>
             </div>
           </div>
+        </div>
+        <div class="form-group">
+          <label>Akses eksekutif</label>
+          <select name="executive_role" class="form-control js-select2">
+            <option value="">Bukan Eksekutif (User Biasa)</option>
+            @foreach($executiveRoles as $key => $label)
+              <option value="{{ $key }}" {{ ($result->executive_role ?? '') === $key ? 'selected' : '' }}>Eksekutif &mdash; {{ $label }}</option>
+            @endforeach
+          </select>
+          <small class="form-text">Khusus Owner, Keluarga Owner, atau Manager (bebas prompt/catat GPS &amp; tetap bisa login saat maintenance).</small>
         </div>
         <div class="form-group mb-0">
           <label>Add-on akses</label>
@@ -447,9 +460,9 @@
 
 @include('superuser.asset.plugin.select2')
 @include('superuser.asset.plugin.swal2')
-<script src="{{ asset('utility/superuser/js/form.js') }}"></script>
 
 @push('scripts')
+<script src="{{ asset('utility/superuser/js/form.js') }}"></script>
 <script>
   var RETURN_URL = '{{ $backUrl }}';
 

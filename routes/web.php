@@ -40,7 +40,7 @@ Route::group(['as' => 'auth.', 'prefix' => '/auth', 'middleware' => 'authenctica
 
 // Portal pilih modul setelah login. Halaman ini tidak memakai guard modul TRS
 // supaya user yang hanya punya MIS/AO tetap bisa memilih modulnya.
-Route::group(['middleware' => ['superuser']], function () {
+Route::group(['middleware' => ['superuser', 'maintenance.logout']], function () {
     Route::get('/portal/login-gps/daily-status', [\App\Http\Controllers\Superuser\Account\LoginGpsController::class, 'dailyStatus'])->name('superuser.account.login_gps.daily_status');
     Route::post('/portal/login-gps/daily-access', [\App\Http\Controllers\Superuser\Account\LoginGpsController::class, 'captureDailyAccess'])->name('superuser.account.login_gps.daily_access');
     Route::get('/reports/management/login-gps', [\App\Http\Controllers\Superuser\Account\LoginGpsController::class, 'index'])->name('superuser.account.login_gps.index');

@@ -33,7 +33,7 @@ class CheckForMaintenanceMode extends Middleware
             // agar bisa bedakan admin vs user biasa + paksa logout.
             // Global middleware jalan sebelum session sehingga
             // Auth::user() belum tersedia di sini.
-            if ($request->is(['superuser', 'superuser/*'])) {
+            if ($request->is(['superuser', 'superuser/*', 'portal', 'portal/*'])) {
                 return $next($request);
             }
 

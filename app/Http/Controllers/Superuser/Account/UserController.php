@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Superuser\Account;
 
 use Illuminate\Http\Request;
 use App\Http\Controllers\Controller;
+use App\Entities\Account\Superuser;
 use App\Entities\Account\User;
 use App\Entities\Setting\UserMenu;
 use App\Services\MenuAccessService;
@@ -114,6 +115,7 @@ class UserController extends Controller
     		'addons' => config('access_matrix.addons', []),
     		'currentProfile' => MenuAccessService::profileKeyForUser($result),
     		'currentAddons' => MenuAccessService::addonKeys($result),
+            'executiveRoles' => Superuser::EXECUTIVE_ROLES,
     	];
         return view($this->view."approve",$data);
     }
@@ -199,6 +201,7 @@ class UserController extends Controller
                     goto ResultDataApprove;
                 }
                 $addons = $this->submittedAddons($post);
+                $executive = $this->submittedExecutiveAccess($post);
 
                 $user->name = trim(htmlentities($post["name"]));
                 $user->username = trim(htmlentities($post["username"]));
@@ -210,6 +213,8 @@ class UserController extends Controller
                 $user->access_profile = $profile;
                 $user->access_addons = json_encode($addons);
                 $user->can_access_mis = in_array('MIS', $modules, true) ? 1 : 0;
+                $user->is_executive = $executive['is_executive'];
+                $user->executive_role = $executive['executive_role'];
                 $user->is_active = 1;
                 $user->updated_by = Auth::id();
                 $user->save();
@@ -254,6 +259,7 @@ class UserController extends Controller
     		'addons' => config('access_matrix.addons', []),
     		'currentProfile' => null,
     		'currentAddons' => [],
+            'executiveRoles' => Superuser::EXECUTIVE_ROLES,
     	];
         return view($this->view."create",$data);
     }
@@ -287,6 +293,7 @@ class UserController extends Controller
     		'addons' => config('access_matrix.addons', []),
     		'currentProfile' => MenuAccessService::profileKeyForUser($result),
     		'currentAddons' => MenuAccessService::addonKeys($result),
+            'executiveRoles' => Superuser::EXECUTIVE_ROLES,
     		'returnTab' => $returnTab,
     		'linkedCustomers' => $this->linkedCustomerCount($result),
     		'isSuperuser' => false,
@@ -382,6 +389,7 @@ class UserController extends Controller
                     goto ResultData;
                 }
                 $addons = $this->submittedAddons($post);
+                $executive = $this->submittedExecutiveAccess($post);
 
                 $check_username = User::where('username',$post["username"])->first();
 
@@ -408,6 +416,8 @@ class UserController extends Controller
                 	'access_addons' => json_encode($addons),
                 	'can_access_mis' => in_array('MIS', $modules, true) ? 1 : 0,
                 	'is_superuser' => 0,
+                    'is_executive' => $executive['is_executive'],
+                	'executive_role' => $executive['executive_role'],
                 	'is_active' => 1,
                 	'created_by' => Auth::id(),
                 ];
@@ -486,6 +496,7 @@ class UserController extends Controller
                     goto ResultData;
                 }
                 $addons = $this->submittedAddons($post);
+                $executive = $this->submittedExecutiveAccess($post);
 
                 $result = User::where('id',$post["user_id"])
                 					->where('is_superuser',0)
@@ -564,6 +575,8 @@ class UserController extends Controller
                 	'access_profile' => $profile,
                 	'access_addons' => json_encode($addons),
                 	'can_access_mis' => in_array('MIS', $modules, true) ? 1 : 0,
+                    'is_executive' => $executive['is_executive'],
+                	'executive_role' => $executive['executive_role'],
                 	'updated_by' => Auth::id(),
                 ];
 
@@ -742,6 +755,23 @@ class UserController extends Controller
             array_map('strval', $raw),
             array_keys(config('access_matrix.addons', []))
         ));
+    }
+
+    protected function submittedExecutiveAccess($post)
+    {
+        $role = trim((string) ($post['executive_role'] ?? ''));
+
+        if ($role !== '' && array_key_exists($role, Superuser::EXECUTIVE_ROLES)) {
+            return [
+                'is_executive'   => 1,
+                'executive_role' => $role,
+            ];
+        }
+
+        return [
+            'is_executive'   => 0,
+            'executive_role' => null,
+        ];
     }
 
     protected function activeDivisions($current = null)

@@ -261,6 +261,10 @@ class AuthenticationController extends Controller
     protected function isMaintenanceAdmin($user)
     {
         try {
+            if ($user && method_exists($user, 'isExecutive') && $user->isExecutive()) {
+                return true;
+            }
+
             if ($user && method_exists($user, 'hasAnyRole')) {
                 return $user->hasAnyRole(['Developer', 'SuperAdmin']);
             }
