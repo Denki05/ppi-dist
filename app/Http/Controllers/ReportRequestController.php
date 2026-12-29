@@ -37,7 +37,9 @@ class ReportRequestController extends Controller
             ]);
     
             $config = $this->loadReportConfig($type, $sub);
-            $rptPath = public_path($this->baseReportPath . $config['file']);
+            $rptPath = !empty($config['full_path'])
+                ? public_path($config['full_path'])
+                : public_path($this->baseReportPath . $config['file']);
 
             // Format export: 'pdf' (default) atau 'excel' (.xls).
             // Crystal ExportFormatType: 31 = PDF.
@@ -212,7 +214,7 @@ class ReportRequestController extends Controller
                     'varian_field'   => '{master_products.id}',
                     'customer_field' => '{master_customer_other_addresses1.id}',
                     'uses_command'   => false,
-                    'needs_officer'  => true,
+                    'needs_officer'  => false,
                 ],
 
                 // Customer -> Produk
@@ -226,7 +228,22 @@ class ReportRequestController extends Controller
                     'varian_field'   => '{master_products.id}',
                     'customer_field' => '{master_customer_other_addresses1.id}',
                     'uses_command'   => false,
-                    'needs_officer'  => true,
+                    'needs_officer'  => false,
+                ],
+
+                // Customer Order History (dari modul operasional/customer_order_variant)
+                'cust_history' => [
+                    'file'                  => 'customer_order_variant.rpt',
+                    'full_path'             => 'cr/report/operasional/customer_order_variant/customer_order_variant.rpt',
+                    'date_field'            => '{penjualan_so.so_date}',
+                    'officer_field'         => '{master_customer_other_addresses.officer}',
+                    'officer_address_field' => '{master_customer_other_addresses.id}',
+                    'officer_id_dual'       => true,
+                    'brand_field'           => '{penjualan_so.brand_name}',
+                    'varian_field'          => '{master_products_packaging.id}',
+                    'customer_field'        => '{master_customer_other_addresses.id}',
+                    'uses_command'          => false,
+                    'needs_officer'         => false,
                 ],
             ],
 
