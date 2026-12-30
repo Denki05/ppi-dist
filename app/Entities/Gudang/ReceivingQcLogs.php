@@ -6,10 +6,13 @@ use App\Entities\Model;
 use App\Entities\Account\Superuser;
 use Illuminate\Support\Facades\Auth;
 use App\Entities\Gudang\ReceivingDetail;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 
 class ReceivingQcLogs extends Model
 {
+    use SoftDeletes;
+
     protected $fillable = [
         'receiving_details_id', 
         'product_packaging_id', 

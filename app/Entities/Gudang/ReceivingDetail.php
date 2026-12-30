@@ -6,9 +6,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use App\Entities\Gudang\Receiving;
 use App\Entities\Gudang\ReceivingQcLogs;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class ReceivingDetail extends Model
 {
+    use SoftDeletes;
+
     protected $table = 'receiving_detail';
     protected $fillable = [
         'receiving_id', 

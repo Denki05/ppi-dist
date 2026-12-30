@@ -140,6 +140,10 @@ Route::group([
             Route::get('{id}/qc_options', 'ReceivingDetailController@qc_options')->name('qc_options');
             Route::get('{id}/qc_json', 'ReceivingDetailController@qc_json')->name('qc_json');
 
+            Route::post('{id}/detail/{detail_id}/qty_revision/simulate', 'ReceivingQtyRevisionController@simulate')->name('qty_revision.simulate');
+            Route::post('{id}/detail/{detail_id}/qty_revision/apply', 'ReceivingQtyRevisionController@apply')->name('qty_revision.apply');
+            Route::get('{id}/detail/{detail_id}/qty_revision/history', 'ReceivingQtyRevisionController@history')->name('qty_revision.history');
+
             Route::group(['as' => 'colly.'], function () {
                 Route::get('{id}/colly/{detail_id}/create', 'ReceivingDetailCollyController@create')->name('create');
                 Route::post('{id}/{detail_id}/colly', 'ReceivingDetailCollyController@store')->name('store');

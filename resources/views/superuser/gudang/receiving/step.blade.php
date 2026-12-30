@@ -312,7 +312,57 @@
 @include('superuser.asset.plugin.select2')
 
 @section('modal')
-  @include('superuser.component.modal-manage-receiving-detail', [
+  @if($receiving->status == RI::STATUS['ACC'] && in_array($role, ['Admin', 'Developer', 'Management']))
+<div class="modal fade" id="riQtyRevisionModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Revisi Qty Receiving setelah ACC</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2"><strong id="riRevProduct"></strong></p>
+        <div class="form-row">
+          <div class="form-group col-md-4">
+            <label>Qty diterima saat ini</label>
+            <input type="text" class="form-control" id="riRevOldQty" readonly>
+          </div>
+          <div class="form-group col-md-4">
+            <label>Qty baru</label>
+            <input type="number" class="form-control" id="riRevNewQty" step="0.01" min="0.01">
+          </div>
+          <div class="form-group col-md-4">
+            <label>&nbsp;</label>
+            <button type="button" class="btn btn-primary btn-block" id="riRevSimulateBtn">Simulasi</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Alasan revisi</label>
+          <textarea class="form-control" id="riRevReason" rows="2" maxlength="1000" placeholder="Contoh: salah input qty, seharusnya 75.5 kg"></textarea>
+        </div>
+        <div id="riRevResult" style="display:none;">
+          <div id="riRevWarnings"></div>
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered">
+              <thead><tr><th>Transaksi</th><th>Tanggal</th><th>Masuk (lama → baru)</th><th>Keluar</th><th>Saldo (lama → baru)</th></tr></thead>
+              <tbody id="riRevTimeline"></tbody>
+            </table>
+          </div>
+          <p class="mb-1" id="riRevStock"></p>
+          <p class="mb-1" id="riRevSelisih"></p>
+        </div>
+        <div id="riRevHistory" class="mt-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+        <button type="button" class="btn btn-danger" id="riRevApplyBtn" disabled>Terapkan Revisi</button>
+      </div>
+    </div>
+  </div>
+</div>
+@endif
+
+@include('superuser.component.modal-manage-receiving-detail', [
     'import_template_url' => route('superuser.gudang.receiving.import_template'),
     'import_url' => route('superuser.gudang.receiving.import', $receiving->id),
     // 'export_url' => route('superuser.gudang.receiving.export')
@@ -333,6 +383,10 @@ $(document).ready(function () {
   var QC_OPTIONS_URL = '{{ route("superuser.gudang.receiving.detail.qc_options", $receiving->id) }}';
   var QC_LIST_URL = '{{ route("superuser.gudang.receiving.detail.qc_json", $receiving->id) }}';
   var QC_STORE_TPL = '{{ route("superuser.gudang.receiving.detail.qty_qc", ":detail") }}';
+  var CAN_REVISE_QTY = @json($receiving->status == RI::STATUS['ACC'] && in_array($role, ['Admin', 'Developer', 'Management']));
+  var QTY_REVISION_SIMULATE_TPL = '{{ route("superuser.gudang.receiving.detail.qty_revision.simulate", [$receiving->id, ":detail"]) }}';
+  var QTY_REVISION_APPLY_TPL = '{{ route("superuser.gudang.receiving.detail.qty_revision.apply", [$receiving->id, ":detail"]) }}';
+  var QTY_REVISION_HISTORY_TPL = '{{ route("superuser.gudang.receiving.detail.qty_revision.history", [$receiving->id, ":detail"]) }}';
   var RI_TABS = @json($riTabs);
   var TAB_PACK = {}, TAB_NAMES = {};
   RI_TABS.forEach(function(t) {
@@ -390,7 +444,11 @@ $(document).ready(function () {
       + '<td class="text-center">' + esc(r.no_batch || '-') + '</td>'
       + '<td class="text-center">' + esc(r.note || '-') + '</td>';
     if (CAN_DELETE) {
-      h += '<td class="text-center"><button type="button" class="btn btn-sm btn-circle btn-alt-danger btn-ri-del" data-url="' + r.destroy_url + '" title="Hapus"><i class="fa fa-times"></i></button></td>';
+      h += '<td class="text-center">';
+      if (CAN_REVISE_QTY) {
+        h += '<button type="button" class="btn btn-sm btn-circle btn-alt-primary btn-ri-revise" data-id="' + r.id + '" data-qty="' + esc(r.quantity_ri) + '" data-product="' + esc(prodLabel(r.code, r.name, r.pack_name !== '-' ? r.pack_name : null)) + '" title="Revisi qty setelah ACC"><i class="fa fa-edit"></i></button> ';
+      }
+      h += '<button type="button" class="btn btn-sm btn-circle btn-alt-danger btn-ri-del" data-url="' + r.destroy_url + '" title="Hapus"><i class="fa fa-times"></i></button></td>';
     }
     return h + '</tr>';
   }
@@ -632,6 +690,110 @@ $(document).ready(function () {
         success: function() { showToast('success', 'Produk dihapus.'); refreshDetails(); loadRiProducts(); },
         error: function() { showToast('danger', 'Gagal menghapus.'); }
       });
+    });
+  });
+
+  /* ================= REVISI QTY SETELAH ACC ================= */
+  var RI_REV = { detailId: null, plan: null };
+
+  function fmtQty(v) {
+    var n = parseFloat(v);
+    if (isNaN(n)) return '-';
+    return n.toFixed(2).replace(/\.00$/, '').replace(/(\.\d*?)0+$/, '$1');
+  }
+
+  function loadRevisionHistory() {
+    if (!RI_REV.detailId) return;
+    var url = QTY_REVISION_HISTORY_TPL.replace(':detail', RI_REV.detailId);
+    $.getJSON(url).done(function(resp) {
+      var rows = (resp && resp.data) || [];
+      if (!rows.length) { $('#riRevHistory').html(''); return; }
+      var html = '<h6>Riwayat revisi</h6><ul class="small mb-0">';
+      rows.forEach(function(r) {
+        html += '<li>#' + esc(r.id) + ' ' + esc(fmtQty(r.old_quantity_ri)) + ' → ' + esc(fmtQty(r.new_quantity_ri))
+          + ' (stok ' + esc(fmtQty(r.old_stock)) + ' → ' + esc(fmtQty(r.new_stock)) + ')'
+          + ' · ' + esc(r.approved_at || '-') + ' · ' + esc(r.reason) + '</li>';
+      });
+      $('#riRevHistory').html(html + '</ul>');
+    });
+  }
+
+  $(document).on('click', '.btn-ri-revise', function() {
+    RI_REV.detailId = $(this).data('id');
+    RI_REV.plan = null;
+    $('#riRevProduct').text($(this).data('product') || '');
+    $('#riRevOldQty').val($(this).data('qty'));
+    $('#riRevNewQty').val($(this).data('qty'));
+    $('#riRevReason').val('');
+    $('#riRevResult').hide();
+    $('#riRevWarnings').html('');
+    $('#riRevTimeline').html('');
+    $('#riRevApplyBtn').prop('disabled', true);
+    loadRevisionHistory();
+    $('#riQtyRevisionModal').modal('show');
+  });
+
+  $('#riRevSimulateBtn').on('click', function() {
+    if (!RI_REV.detailId) return;
+    var qty = $('#riRevNewQty').val();
+    if (!qty || parseFloat(qty) <= 0) {
+      showToast('danger', 'Qty baru harus lebih dari 0.');
+      return;
+    }
+    var url = QTY_REVISION_SIMULATE_TPL.replace(':detail', RI_REV.detailId);
+    $.ajax({
+      url: url, method: 'POST', dataType: 'JSON',
+      data: { _token: CSRF, new_quantity_ri: qty },
+      success: function(resp) {
+        var d = (resp && resp.data) || {};
+        RI_REV.plan = d;
+        var warn = '';
+        (d.warnings || []).forEach(function(w) { warn += '<div class="alert alert-warning py-2 mb-1 small">' + esc(w) + '</div>'; });
+        (d.blockers || []).forEach(function(b) { warn += '<div class="alert alert-danger py-2 mb-1 small">' + esc(b) + '</div>'; });
+        $('#riRevWarnings').html(warn);
+        var rows = '';
+        (d.timeline || []).forEach(function(t) {
+          rows += '<tr><td>' + esc(t.code) + '</td><td>' + esc(t.date) + '</td>'
+            + '<td>' + esc(fmtQty(t.in_before)) + ' → ' + esc(fmtQty(t.in_after)) + '</td>'
+            + '<td>' + esc(fmtQty(t.out)) + '</td>'
+            + '<td>' + esc(fmtQty(t.balance_before)) + ' → ' + esc(fmtQty(t.balance_after)) + '</td></tr>';
+        });
+        $('#riRevTimeline').html(rows || '<tr><td colspan="5" class="text-center text-muted">Tidak ada pergerakan.</td></tr>');
+        $('#riRevStock').text('Stok fisik: ' + fmtQty(d.old_stock) + ' → ' + fmtQty(d.new_stock));
+        $('#riRevSelisih').text('Selisih penerimaan: ' + fmtQty(d.old_selisih) + ' → ' + fmtQty(d.new_selisih));
+        $('#riRevResult').show();
+        $('#riRevApplyBtn').prop('disabled', !d.can_apply);
+      },
+      error: function(xhr) {
+        var r = xhr.responseJSON || {};
+        var msg = ((r.status || {}).message) || ((r.notification || {}).content) || 'Simulasi gagal.';
+        showToast('danger', msg);
+        $('#riRevApplyBtn').prop('disabled', true);
+      }
+    });
+  });
+
+  $('#riRevApplyBtn').on('click', function() {
+    if (!RI_REV.detailId || !RI_REV.plan || !RI_REV.plan.can_apply) return;
+    var reason = $.trim($('#riRevReason').val());
+    if (reason.length < 5) {
+      showToast('danger', 'Alasan revisi wajib diisi (minimal 5 karakter).');
+      return;
+    }
+    var url = QTY_REVISION_APPLY_TPL.replace(':detail', RI_REV.detailId);
+    $.ajax({
+      url: url, method: 'POST', dataType: 'JSON',
+      data: { _token: CSRF, new_quantity_ri: $('#riRevNewQty').val(), reason: reason },
+      success: function(resp) {
+        showToast('success', ((resp.notification || {}).content) || 'Revisi berhasil diterapkan.');
+        $('#riQtyRevisionModal').modal('hide');
+        refreshDetails();
+      },
+      error: function(xhr) {
+        var r = xhr.responseJSON || {};
+        var msg = ((r.status || {}).message) || ((r.notification || {}).content) || 'Revisi gagal.';
+        showToast('danger', msg);
+      }
     });
   });
 

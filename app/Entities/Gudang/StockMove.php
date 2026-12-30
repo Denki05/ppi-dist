@@ -3,9 +3,12 @@
 namespace App\Entities\Gudang;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class StockMove extends Model
 {
+    use SoftDeletes;
+
     protected $table = "gudang_move_stock";
     protected $fillable = [
     	'code_transaction',
