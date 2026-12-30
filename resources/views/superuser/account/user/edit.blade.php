@@ -249,16 +249,6 @@
             </div>
           </div>
         </div>
-        <div class="form-group">
-          <label>Akses eksekutif</label>
-          <select name="executive_role" class="form-control js-select2">
-            <option value="">Bukan Eksekutif (User Biasa)</option>
-            @foreach($executiveRoles as $key => $label)
-              <option value="{{ $key }}" {{ ($result->executive_role ?? '') === $key ? 'selected' : '' }}>Eksekutif &mdash; {{ $label }}</option>
-            @endforeach
-          </select>
-          <small class="form-text">Khusus Owner, Keluarga Owner, atau Manager (bebas prompt/catat GPS &amp; tetap bisa login saat maintenance).</small>
-        </div>
         <div class="form-group mb-0">
           <label>Add-on akses</label>
           <div class="acc-options">
@@ -270,6 +260,19 @@
             @endforeach
           </div>
           <small class="form-text">Opsional. Pilih maksimal 3 add-on sesuai kebutuhan.</small>
+        </div>
+      @endif
+
+      @if($canEditModules)
+        <div class="form-group" style="margin-top:16px">
+          <label>Akses eksekutif</label>
+          <select name="executive_role" class="form-control js-select2">
+            <option value="">Bukan Eksekutif (User Biasa)</option>
+            @foreach($executiveRoles as $key => $label)
+              <option value="{{ $key }}" {{ ($result->executive_role ?? '') === $key ? 'selected' : '' }}>Eksekutif &mdash; {{ $label }}</option>
+            @endforeach
+          </select>
+          <small class="form-text">Khusus Owner, Keluarga Owner, atau Manager (bebas prompt/catat GPS &amp; tetap bisa login saat maintenance).</small>
         </div>
       @endif
 

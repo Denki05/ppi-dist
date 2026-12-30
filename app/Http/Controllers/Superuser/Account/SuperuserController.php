@@ -120,6 +120,7 @@ class SuperuserController extends Controller
             'addons' => [],
             'currentProfile' => null,
             'currentAddons' => [],
+            'executiveRoles' => Superuser::EXECUTIVE_ROLES,
             'returnTab' => null,
             'linkedCustomers' => 0,
             'updateUrl' => route('superuser.account.superuser.update', $account->id),
@@ -190,6 +191,12 @@ class SuperuserController extends Controller
 
                     $superuser->modul_akses = json_encode($modules);
                     $superuser->can_access_mis = in_array('MIS', $modules, true) ? 1 : 0;
+                }
+
+                if ($actor && $actor->hasAnyRole(['Developer', 'SuperAdmin']) && $request->has('executive_role')) {
+                    $executive = $this->submittedExecutiveAccess($request->all());
+                    $superuser->is_executive = $executive['is_executive'];
+                    $superuser->executive_role = $executive['executive_role'];
                 }
     
                 if ($superuser->save()) {
@@ -301,6 +308,23 @@ class SuperuserController extends Controller
             $response['redirect_to'] = 'reload()';
             return $this->response(200, $response);
         }
+    }
+
+    protected function submittedExecutiveAccess($post)
+    {
+        $role = trim((string) ($post['executive_role'] ?? ''));
+
+        if ($role !== '' && array_key_exists($role, Superuser::EXECUTIVE_ROLES)) {
+            return [
+                'is_executive'   => 1,
+                'executive_role' => $role,
+            ];
+        }
+
+        return [
+            'is_executive'   => 0,
+            'executive_role' => null,
+        ];
     }
 
     public function syncPermission(Request $request, $id)
