@@ -120,6 +120,7 @@ class SuperuserController extends Controller
             'addons' => [],
             'currentProfile' => null,
             'currentAddons' => [],
+            'executiveRoles' => Superuser::EXECUTIVE_ROLES,
             'returnTab' => null,
             'linkedCustomers' => 0,
             'updateUrl' => route('superuser.account.superuser.update', $account->id),
@@ -138,13 +139,35 @@ class SuperuserController extends Controller
     public function update(Request $request, $id)
     {
         if ($request->ajax()) {
-            $validator = Validator::make($request->all(), [
-                'username' => 'required|string|unique:superusers,username,' . $id,
-                'email' => 'required|email|unique:superusers,email,' . $id,
+            $superuser = Superuser::where('is_superuser', 1)->find($id);
+
+            if ($superuser === null) {
+                abort(404);
+            }
+
+            $actor = Auth::guard('superuser')->user();
+            $isSuperAdmin = $actor && $actor->hasRole('SuperAdmin');
+            $canManageAccess = $actor && $actor->hasAnyRole(['Developer', 'SuperAdmin']);
+
+            $rules = [
                 'password' => 'nullable|min:8|max:16|confirmed',
                 'name' => 'nullable|string',
-                'image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048'
-            ]);
+                'image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            ];
+
+            if ($isSuperAdmin) {
+                $rules['username'] = 'required|string';
+                if ((string) $request->input('username') !== (string) $superuser->username) {
+                    $rules['username'] .= '|unique:superusers,username,' . $id;
+                }
+
+                $rules['email'] = 'required|email';
+                if ((string) $request->input('email') !== (string) $superuser->email) {
+                    $rules['email'] .= '|unique:superusers,email,' . $id;
+                }
+            }
+
+            $validator = Validator::make($request->all(), $rules);
     
             if ($validator->fails()) {
                 return response()->json([
@@ -154,13 +177,7 @@ class SuperuserController extends Controller
             }
     
             if ($validator->passes()) {
-                $superuser = Superuser::where('is_superuser', 1)->find($id);
-    
-                if ($superuser === null) {
-                    abort(404);
-                }
-    
-                if (Auth::guard('superuser')->user()->hasRole('SuperAdmin')) {
+                if ($isSuperAdmin) {
                     $superuser->username = $request->username;
                     $superuser->email = $request->email;
     
@@ -180,9 +197,7 @@ class SuperuserController extends Controller
                 }
 
                 // Hanya Developer/SuperAdmin yang boleh membatasi modul superuser.
-                $actor = Auth::guard('superuser')->user();
-
-                if ($actor && $actor->hasAnyRole(['Developer', 'SuperAdmin']) && $request->filled('modules_present')) {
+                if ($canManageAccess && $request->filled('modules_present')) {
                     $modules = array_values(array_intersect(
                         (array) $request->input('modules', []),
                         ModuleAccessService::codes()
@@ -190,6 +205,12 @@ class SuperuserController extends Controller
 
                     $superuser->modul_akses = json_encode($modules);
                     $superuser->can_access_mis = in_array('MIS', $modules, true) ? 1 : 0;
+                }
+
+                if ($canManageAccess && $request->has('executive_role')) {
+                    $executive = $this->submittedExecutiveAccess($request->all());
+                    $superuser->is_executive = $executive['is_executive'];
+                    $superuser->executive_role = $executive['executive_role'];
                 }
     
                 if ($superuser->save()) {
@@ -301,6 +322,23 @@ class SuperuserController extends Controller
             $response['redirect_to'] = 'reload()';
             return $this->response(200, $response);
         }
+    }
+
+    protected function submittedExecutiveAccess($post)
+    {
+        $role = trim((string) ($post['executive_role'] ?? ''));
+
+        if ($role !== '' && array_key_exists($role, Superuser::EXECUTIVE_ROLES)) {
+            return [
+                'is_executive'   => 1,
+                'executive_role' => $role,
+            ];
+        }
+
+        return [
+            'is_executive'   => 0,
+            'executive_role' => null,
+        ];
     }
 
     public function syncPermission(Request $request, $id)

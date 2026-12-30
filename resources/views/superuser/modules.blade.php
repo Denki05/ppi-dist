@@ -84,6 +84,9 @@
         <h1>Halo, {{ $displayName }}</h1>
         <p>{{ count($items) > 0 ? count($items) . ' modul siap dibuka' : 'Belum ada modul yang bisa dibuka' }}</p>
         <div class="pills">
+            @if(method_exists($superuser, 'isExecutive') && $superuser->isExecutive())
+                <span class="pill" style="background:rgba(245,158,11,.22);border-color:rgba(251,191,36,.55);color:#fef3c7"><i class="fa fa-star"></i> Eksekutif: {{ $superuser->executiveRoleLabel() }}</span>
+            @endif
             @if($googleLinked)
                 <span class="pill ok"><i class="fa fa-google"></i> Google terhubung</span>
             @else
@@ -123,6 +126,7 @@
 
     <div class="foot">Copyright &copy; {{ now()->year }}.</div>
 </div>
+    @if(!method_exists($superuser, 'isExecutive') || !$superuser->isExecutive())
     <script src="{{ asset('utility/superuser/js/login-gps.js') }}"></script>
     <script>
         window.checkDailyGpsAccess(
@@ -130,5 +134,6 @@
             "{{ route('superuser.account.login_gps.daily_access') }}"
         );
     </script>
+    @endif
 </body>
 </html>

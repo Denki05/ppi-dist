@@ -139,11 +139,11 @@ class SettingController extends Controller
     {
         $user = Auth::guard('superuser')->user();
 
-        if ($user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['Developer', 'SuperAdmin'])) {
+        if ($user && ((method_exists($user, 'isExecutive') && $user->isExecutive()) || (method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['Developer', 'SuperAdmin'])))) {
             return response()->json([
                 'down' => false,
                 'bypass' => true,
-                'message' => 'Anda login sebagai admin, maintenance tidak berlaku.',
+                'message' => 'Anda memiliki akses bypass maintenance.',
                 'timestamp' => now()->toDateTimeString(),
             ]);
         }

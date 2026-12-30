@@ -84,6 +84,16 @@
           <small class="form-text text-muted">Profil menentukan paket menu dasar yang diberikan ke user.</small>
         </div>
         <div class="form-group">
+          <label>Akses eksekutif</label>
+          <select name="executive_role" class="form-control js-select2">
+            <option value="">Bukan Eksekutif (User Biasa)</option>
+            @foreach($executiveRoles as $key => $label)
+              <option value="{{ $key }}">Eksekutif &mdash; {{ $label }}</option>
+            @endforeach
+          </select>
+          <small class="form-text text-muted">Khusus Owner, Keluarga Owner, atau Manager (bebas prompt/catat GPS &amp; tetap bisa login saat maintenance).</small>
+        </div>
+        <div class="form-group">
           <label>Add-on akses</label>
           <div class="module-list">
             @foreach($addons as $key => $addon)

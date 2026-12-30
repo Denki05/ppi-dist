@@ -57,7 +57,7 @@
       var base_url = "{{ url('/') }}";
     </script>
     @include('superuser.asset.js')
-    @if(Auth::guard('superuser')->check() && !request()->boolean('embed'))
+    @if(Auth::guard('superuser')->check() && !request()->boolean('embed') && (!method_exists(Auth::guard('superuser')->user(), 'isExecutive') || !Auth::guard('superuser')->user()->isExecutive()))
       <script src="{{ asset('utility/superuser/js/login-gps.js') }}"></script>
       <script>
         window.checkDailyGpsAccess(

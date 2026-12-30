@@ -19,6 +19,7 @@ class Superuser extends Authenticatable
     protected $casts               = [
         'google_linked_at'     => 'datetime',
         'google_last_login_at' => 'datetime',
+        'is_executive'         => 'boolean',
     ];
     public static $directory_image = 'superuser_assets/media/profiles/';
 
@@ -26,6 +27,34 @@ class Superuser extends Authenticatable
         1 => 'Superuser',
         0 => 'User'
     ];
+
+    const EXECUTIVE_ROLES = [
+        'owner'          => 'Owner',
+        'keluarga_owner' => 'Keluarga Owner',
+        'manager'        => 'Manager',
+    ];
+
+    /**
+     * Check whether this account has executive login access.
+     */
+    public function isExecutive(): bool
+    {
+        return (bool) ($this->is_executive ?? false) || !empty($this->executive_role);
+    }
+
+    /**
+     * Human-readable label for the executive tier, or null if not executive.
+     */
+    public function executiveRoleLabel(): ?string
+    {
+        if (!$this->isExecutive()) {
+            return null;
+        }
+
+        $role = (string) ($this->executive_role ?? '');
+
+        return self::EXECUTIVE_ROLES[$role] ?? 'Eksekutif';
+    }
 
     public static function boot() {
         parent::boot();

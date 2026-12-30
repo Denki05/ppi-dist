@@ -32,6 +32,8 @@ class User extends Model
         'smtp_password',
         'smtp_encryption',
     	'is_superuser',
+        'is_executive',
+        'executive_role',
         'pass_code', 
     	'is_active',
     	'updated_by',
@@ -58,6 +60,22 @@ class User extends Model
     }
     public function is_active(){
         return (object) self::IS_ACTIVE[$this->is_active];
+    }
+
+    public function isExecutive(): bool
+    {
+        return (bool) ($this->is_executive ?? false) || !empty($this->executive_role);
+    }
+
+    public function executiveRoleLabel(): ?string
+    {
+        if (!$this->isExecutive()) {
+            return null;
+        }
+
+        $role = (string) ($this->executive_role ?? '');
+
+        return Superuser::EXECUTIVE_ROLES[$role] ?? 'Eksekutif';
     }
 
     public function isPassCodeNull()

@@ -255,6 +255,9 @@
               @else
                 <span class="acc-type"><i class="fa fa-user"></i> Staff</span>
               @endif
+              @if(method_exists($row, 'isExecutive') && $row->isExecutive())
+                <div class="mt-1"><span class="acc-flag" style="background:#fef3c7;color:#92400e;border-color:#fde68a"><i class="fa fa-star"></i> {{ $row->executiveRoleLabel() }}</span></div>
+              @endif
             </td>
             <td>
               <div class="acc-email" title="{{ $row->email }}">{{ $row->email ?: '—' }}</div>
